@@ -434,6 +434,23 @@ dialog .link { display: block; margin: 10px auto 0; }
 .msg-day { align-self: center; margin: 10px 0 4px; font-size: .7rem; font-weight: 600; text-transform: uppercase;
   letter-spacing: .05em; color: var(--muted); }
 .msg-empty { margin: auto; color: var(--muted); }
+/* Ask the vendor */
+.msg.vendor .msg-box { background: color-mix(in srgb, var(--accent-2) 16%, var(--card-solid)); }
+.msg.vendor .avatar { font-size: .95rem; }
+.msg.pending .msg-text { color: var(--muted); font-style: italic; animation: pulse-text 1.2s ease-in-out infinite; }
+@keyframes pulse-text { 50% { opacity: .45; } }
+.msg-sources { list-style: none; margin: 6px 0 0; padding: 6px 0 0; border-top: 1px dashed var(--line);
+  font-size: .72rem; line-height: 1.35; color: var(--muted); }
+.msg-sources li::before { content: "📒 "; }
+.msg-checks { margin: 6px 0 0; font: .68rem/1.35 ui-monospace, Consolas, monospace; color: var(--muted); }
+.msg-feedback { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 6px; font-size: .72rem; }
+.msg-feedback button { padding: 2px 7px; font-size: .8rem; line-height: 1.3; background: transparent; color: inherit;
+  border: 1px solid var(--line); border-radius: 980px; box-shadow: none; }
+.msg-feedback button:not(:disabled):hover { transform: none; box-shadow: none; border-color: var(--accent); }
+.msg-feedback button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.msg-feedback .chip { font-size: .7rem; }
+.msg-feedback .muted { color: var(--muted); }
+@media (prefers-reduced-motion: reduce) { .msg.pending .msg-text { animation: none; } }
 .chat-error { margin: 0 14px 6px; font-size: .8rem; color: var(--bad); }
 .chat-form { display: flex; gap: 8px; padding: 12px 14px; border-top: 1px solid var(--line); }
 .chat-form input { margin: 0; flex: 1; border-radius: 980px; padding: 10px 16px; }
@@ -449,7 +466,7 @@ dialog .link { display: block; margin: 10px auto 0; }
 .chat-title { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .chat-title strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .chat-head #chat-back { font-size: 1.3rem; }
-.chat-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; margin: 10px 14px 0; padding: 3px;
+.chat-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; margin: 10px 14px 0; padding: 3px;
   border-radius: 980px; background: var(--line); }
 .chat-tabs button { padding: 6px 0; font-size: .82rem; font-weight: 600; background: transparent; color: var(--muted);
   display: flex; justify-content: center; align-items: center; gap: 6px; }

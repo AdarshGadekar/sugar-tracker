@@ -1,3 +1,7 @@
 node_modules/
 public/config.js
 .env
+rag-eval/results/
+rag-eval/.local-index.json
+rag-eval/traces.jsonl
+rag-eval/golden-candidates.json

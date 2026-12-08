@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="robots" content="noindex" />
+  <title>Desserted 3D test</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🍨</text></svg>" />
+  <!-- three.js pinned to one exact version. All three builds import each other by relative path,
+       so map every specifier to the same (non-minified) set to avoid loading two copies. -->
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.webgpu.js",
+      "three/webgpu": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.webgpu.js",
+      "three/tsl": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.tsl.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+    }
+  }
+  </script>
+  <style>
+    :root { color-scheme: dark; }
+    html, body { margin: 0; height: 100%; background: #120a24; color: #f3e9ff; font: 14px/1.4 system-ui, sans-serif; overflow: hidden; }
+    canvas { display: block; width: 100vw; height: 100vh; height: 100dvh; touch-action: none; }
+    .hud { position: fixed; left: 12px; right: 12px; top: max(12px, env(safe-area-inset-top)); max-width: 420px;
+           background: rgb(20 10 40 / .82); border: 1px solid #5b3d99; border-radius: 12px; padding: 10px 12px; backdrop-filter: blur(6px); }
+    .hud h1 { font-size: 15px; margin: 0 0 6px; }
+    .hud dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; margin: 0; }
+    .hud dt { color: #b9a3e6; } .hud dd { margin: 0; font-variant-numeric: tabular-nums; word-break: break-word; }
+    .row { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+    button { font: inherit; color: inherit; background: #3a2266; border: 1px solid #7a55c9; border-radius: 8px; padding: 6px 10px; }
+    button[aria-pressed="true"] { background: #7a55c9; }
+    .verdict { margin-top: 6px; font-weight: 600; }
+    .err { color: #ff9b9b; }
+  </style>
+</head>
+<body>
+  <canvas id="c" aria-label="3D test scene"></canvas>
+  <section class="hud" aria-live="polite">
+    <h1>🍨 Desserted 3D phone test</h1>
+    <dl>
+      <dt>Graphics</dt><dd id="backend">starting…</dd>
+      <dt>GPU</dt><dd id="gpu">–</dd>
+      <dt>Screen</dt><dd id="screen">–</dd>
+      <dt>Speed</dt><dd id="fps">measuring…</dd>
+      <dt>Quality</dt><dd id="quality">high</dd>
+    </dl>
+    <p class="verdict" id="verdict">Hold still for 10 seconds…</p>
+    <div class="row">
+      <button id="q-high" type="button" aria-pressed="true">High</button>
+      <button id="q-low" type="button" aria-pressed="false">Low</button>
+      <button id="copy" type="button">Copy results</button>
+    </div>
+  </section>
+  <script type="module" src="truck3d/spike.js"></script>
+</body>
+</html>

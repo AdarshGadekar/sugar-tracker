@@ -364,6 +364,7 @@ export function createMockClient() {
   }
 
   async function rpc(fn, { p_day, p_had_sugar } = {}) {
+    if (fn === "rag_feedback") return ragFeedback(arguments[1] ?? {});
     await wait(350);
     if (fn === "leaderboard") return leaderboard();
     if (fn === "dm_threads") return dmThreads();
@@ -419,6 +420,43 @@ export function createMockClient() {
       body: "🪔 Happy Diwali! Everyone got all 3 hearts back — it's a Diwali gift! 🎁 Fresh start, make it count ✨" });
   }
 
-  return { auth, from, rpc, channel, removeChannel, simulateFriendMessage, simulateFriendDm, simulateGift,
+  // Edge Functions: only "ask-vendor", faked with keyword matching over a few notes (no model, no network).
+  // Ask something containing "ratelimit" to see the daily-limit error.
+  const MOCK_KB = [
+    { id: "hidden-sugars:maltodextrin-malt-and-other-starch-sugars", title: "Hidden sugar", heading: "Maltodextrin, malt and other starch sugars",
+      words: ["maltodextrin", "malt", "dextrin"], answer: "Maltodextrin is made from starch and isn't always listed under sugars, but your body turns it into glucose fast, so treat it as sugar in disguise [1]." },
+    { id: "sweeteners:honey-jaggery-coconut-sugar-and-syrups", title: "Natural sugars and sweeteners", heading: "Honey, jaggery, coconut sugar and syrups",
+      words: ["honey", "jaggery", "gur", "coconut", "maple", "agave"], answer: "Honey and jaggery are free sugars, so they count as sugar in the challenge. Their minerals are too tiny to matter [1]." },
+    { id: "app-guide:lives-hearts-and-getting-locked", title: "How Desserted works", heading: "Lives, hearts and getting locked",
+      words: ["lives", "life", "hearts", "heart", "locked", "lock"], answer: "You get 3 hearts and each sugar day costs one. A 4th sugar day locks your tracker for good [1]." },
+    { id: "reading-labels:converting-grams-to-teaspoons", title: "Reading a nutrition label", heading: "Converting grams to teaspoons",
+      words: ["teaspoon", "teaspoons", "grams", "gram"], answer: "About 4 g of sugar is one teaspoon, so divide the grams by 4 [1]." },
+  ];
+  // (When the app is served by `npm run rag:serve`, rag-client.js sends Ask questions to the real local RAG
+  //  before they ever reach this mock. These fakes are only for plain static servers.)
+  async function ragFeedback() {
+    if (!currentId()) return { data: null, error: err("42501", "permission denied") };
+    return { data: null, error: null };   // fake answers have no trace to rate
+  }
+
+  const functions = {
+    async invoke(name, { body } = {}) {
+      if (name !== "ask-vendor") return { data: null, error: { message: "not found" } };
+      if (!currentId()) return { data: null, error: { context: { json: async () => ({ error: "Sign in to ask the vendor." }) } } };
+      await wait(900);
+      const q = String(body?.question ?? "").toLowerCase();
+      if (q.includes("ratelimit")) {
+        return { data: null, error: { context: { json: async () => ({ error: "That's 20 questions today. The vendor needs a chai break. Come back tomorrow! ☕" }) } } };
+      }
+      const hit = MOCK_KB.find((k) => k.words.some((w) => q.includes(w)));
+      if (!hit) {
+        return { data: { answered: false, answer: "Hmm, that one's not on my menu 🍨 (mock) Try maltodextrin, honey, hearts or teaspoons.", passages: [], sources: [] }, error: null };
+      }
+      const src = { id: hit.id, title: hit.title, heading: hit.heading };
+      return { data: { answered: true, answer: `${hit.answer} (mock)`, passages: [src], sources: [src], pipeline: "mock" }, error: null };
+    },
+  };
+
+  return { auth, from, rpc, channel, removeChannel, functions, simulateFriendMessage, simulateFriendDm, simulateGift,
     setRealtime: (on) => { realtimeOn = !!on; } };
 }

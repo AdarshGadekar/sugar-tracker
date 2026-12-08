@@ -1,0 +1,56 @@
+// Just enough of supabase-js for the ask-vendor flow test: auth.getUser, the RAG RPCs and trace inserts,
+// backed by the real knowledge/*.md chunks and the toy embedding.
+import { readdirSync, readFileSync } from "node:fs";
+import { chunkMarkdown, embedText } from "../../supabase/functions/_shared/rag-core.js";
+import { cosine, fakeEmbed } from "./fake-embed.mjs";
+
+const dir = new URL("../../knowledge/", import.meta.url);
+const CHUNKS = readdirSync(dir).filter((f) => f.endsWith(".md"))
+  .flatMap((f) => chunkMarkdown(readFileSync(new URL(f, dir), "utf8"), { doc: f.replace(/\.md$/, "") }))
+  .map((c) => ({ ...c, vec: fakeEmbed(embedText(c)) }));
+
+export const state = { traces: [], usage: new Map(), rpcCalls: [] };
+globalThis.__fakeDb = state;
+
+const row = ({ vec, ...c }) => c;
+
+export function createClient() {
+  return {
+    auth: {
+      async getUser(token) {
+        return token === "good-user-token" ? { data: { user: { id: "u1" } }, error: null } : { data: { user: null }, error: { message: "bad jwt" } };
+      },
+    },
+    async rpc(name, args) {
+      state.rpcCalls.push(name);
+      if (name === "rag_take_quota") {
+        const n = (state.usage.get(args.p_user) ?? 0) + 1;
+        state.usage.set(args.p_user, n);
+        return { data: n <= args.p_limit, error: null };
+      }
+      if (name === "match_chunks_vector") {
+        const data = CHUNKS.map((c) => ({ ...row(c), similarity: cosine(c.vec, args.query_embedding) }))
+          .sort((a, b) => b.similarity - a.similarity).slice(0, args.match_count);
+        return { data, error: null };
+      }
+      if (name === "match_chunks_keyword") {
+        const words = new Set(String(args.query_text).toLowerCase().match(/[a-z0-9]{4,}/g) ?? []);
+        const data = CHUNKS.map((c) => ({ ...row(c), rank: [...words].filter((w) => embedText(c).toLowerCase().includes(w)).length }))
+          .filter((r) => r.rank > 0).sort((a, b) => b.rank - a.rank || (a.id < b.id ? -1 : 1)).slice(0, args.match_count);
+        return { data, error: null };
+      }
+      return { data: null, error: { message: `unknown rpc ${name}` } };
+    },
+    from(table) {
+      return {
+        // supports both `await insert(row)` and `insert(row).select("id").single()`
+        insert(r) {
+          const id = state.traces.length + 1;
+          if (table === "rag_traces") state.traces.push({ id, ...r });
+          const done = Promise.resolve({ error: null });
+          return Object.assign(done, { select: () => ({ single: async () => ({ data: { id }, error: null }) }) });
+        },
+      };
+    },
+  };
+}

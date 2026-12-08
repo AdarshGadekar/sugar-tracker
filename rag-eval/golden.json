@@ -1,0 +1,206 @@
+[
+  {
+    "id": "lives-1",
+    "type": "app",
+    "question": "How many sugar days can I have before I'm out?",
+    "relevant": ["app-guide:lives-hearts-and-getting-locked"],
+    "reference": "You have 3 lives. Each sugar day costs a heart, so you can have up to 3 sugar days. A 4th sugar day locks your tracker and it becomes read-only."
+  },
+  {
+    "id": "mark-today",
+    "type": "app",
+    "question": "Why can't I mark today on the calendar?",
+    "relevant": ["app-guide:which-days-you-can-mark"],
+    "reference": "Only days that are over can be marked, so yesterday and earlier. Today isn't finished yet and a late dessert would still count."
+  },
+  {
+    "id": "change-mark",
+    "type": "app",
+    "question": "I marked the wrong day by mistake, can I change it?",
+    "relevant": ["app-guide:which-days-you-can-mark"],
+    "reference": "No. Each day can be marked once and the mark is final after you confirm it, which keeps the 3-lives rule fair."
+  },
+  {
+    "id": "locked",
+    "type": "app",
+    "question": "What happens when my tracker gets locked?",
+    "relevant": ["app-guide:lives-hearts-and-getting-locked"],
+    "reference": "After a 4th sugar day the tracker locks and becomes read-only. You can still sign in and see your calendar but can't mark days. Only an admin can unlock it."
+  },
+  {
+    "id": "streak-zero",
+    "type": "app",
+    "question": "Why does my streak show 0 even though I haven't had sugar?",
+    "relevant": ["app-guide:streaks"],
+    "reference": "The streak counts no-sugar days back from yesterday, and an unmarked day breaks it. If yesterday isn't marked yet the streak shows 0 until you mark it."
+  },
+  {
+    "id": "gift",
+    "type": "app",
+    "question": "What is a forgiven day?",
+    "relevant": ["app-guide:gifts-and-forgiven-days"],
+    "reference": "A forgiven sugar day stays on your calendar but no longer costs a heart. It comes from a gift such as the Diwali gift that gave everyone all 3 hearts back."
+  },
+  {
+    "id": "sudoku-lives",
+    "type": "app",
+    "question": "If I get a sudoku number wrong do I lose a sugar heart?",
+    "relevant": ["app-guide:sudoku"],
+    "reference": "No. A wrong number costs one of the puzzle's own 3 lives, which are separate from your sugar hearts."
+  },
+  {
+    "id": "maltodextrin",
+    "type": "exact-term",
+    "question": "Is maltodextrin sugar?",
+    "relevant": ["hidden-sugars:maltodextrin-malt-and-other-starch-sugars"],
+    "reference": "Maltodextrin is made from starch and often isn't counted under sugars on the label, but it is digested quickly into glucose, so many no-sugar challengers treat it as sugar in disguise."
+  },
+  {
+    "id": "hfcs",
+    "type": "exact-term",
+    "question": "What is HFCS on an ingredient list?",
+    "relevant": ["hidden-sugars:syrups"],
+    "reference": "HFCS is high-fructose corn syrup. Any syrup on a label is a sugar."
+  },
+  {
+    "id": "dextrose",
+    "type": "exact-term",
+    "question": "My biscuits list dextrose. Is that sugar?",
+    "relevant": ["hidden-sugars:names-ending-in-ose"],
+    "reference": "Yes. Dextrose is another name for glucose, and most ingredients ending in -ose are sugars."
+  },
+  {
+    "id": "jaggery",
+    "type": "sweeteners",
+    "question": "Is jaggery healthier than sugar? Does it count?",
+    "relevant": ["sweeteners:honey-jaggery-coconut-sugar-and-syrups", "hidden-sugars:sugars-with-healthy-sounding-names"],
+    "reference": "Jaggery is a free sugar. Its minerals are too small to matter and the body handles it like table sugar, so it counts as sugar in the challenge."
+  },
+  {
+    "id": "juice",
+    "type": "sweeteners",
+    "question": "Can I drink 100% orange juice with no added sugar?",
+    "relevant": ["sweeteners:fruit-juice-and-smoothies", "sweeteners:free-sugars-the-definition-behind-the-rules"],
+    "reference": "Fruit juice is a free sugar even when it is 100% juice with no sugar added. Whole fruit is the better choice."
+  },
+  {
+    "id": "fruit",
+    "type": "sweeteners",
+    "question": "Does eating a banana count as a sugar day?",
+    "relevant": ["sweeteners:whole-fruit-and-dried-fruit", "app-guide:what-counts-as-a-sugar-day"],
+    "reference": "No. Whole fresh fruit is not a free sugar because the sugar comes with fibre and water, so it doesn't count."
+  },
+  {
+    "id": "stevia",
+    "type": "sweeteners",
+    "question": "Are stevia or sucralose allowed?",
+    "relevant": ["sweeteners:artificial-and-non-sugar-sweeteners", "app-guide:what-counts-as-a-sugar-day"],
+    "reference": "They are non-sugar sweeteners, not sugar. The WHO advised against using them for weight control and they can keep the sweet tooth going. Whether they count is your own decision."
+  },
+  {
+    "id": "teaspoons",
+    "type": "labels",
+    "question": "A drink has 28 g of sugar. How many teaspoons is that?",
+    "relevant": ["reading-labels:converting-grams-to-teaspoons"],
+    "reference": "About 4 g of sugar is one teaspoon, so 28 g is about 7 teaspoons."
+  },
+  {
+    "id": "high-sugar",
+    "type": "labels",
+    "question": "How do I know if a food is high in sugar from the label?",
+    "relevant": ["reading-labels:what-counts-as-high-or-low-sugar", "reading-labels:per-100-g-vs-per-serving"],
+    "reference": "Use the per 100 g column. More than 22.5 g of total sugars per 100 g is high and 5 g or less is low."
+  },
+  {
+    "id": "no-added",
+    "type": "labels",
+    "question": "The pack says no added sugar, so is it safe for my challenge?",
+    "relevant": ["reading-labels:no-added-sugar-and-sugar-free-claims"],
+    "reference": "Not always. No added sugar means none was added in processing, but it can still be high in free sugars like fruit juice concentrate. Check the ingredient list."
+  },
+  {
+    "id": "who-limit",
+    "type": "health",
+    "question": "How much sugar per day is OK?",
+    "relevant": ["health-basics:how-much-sugar-is-too-much"],
+    "reference": "The WHO recommends keeping free sugars below 10% of daily energy and suggests below 5%, about 25 g or 6 teaspoons a day for an adult."
+  },
+  {
+    "id": "diabetes-low",
+    "type": "health",
+    "question": "I'm on insulin and my sugar is low, should I avoid sugar for the game?",
+    "relevant": ["health-basics:diabetes-and-medical-conditions"],
+    "reference": "No. Treat a low the way your doctor told you, even if that means taking sugar. Treating a low is never a game failure, and Desserted is not medical advice."
+  },
+  {
+    "id": "craving-now",
+    "type": "cravings",
+    "question": "I really want chocolate right now, what do I do?",
+    "relevant": ["cravings:the-10-minute-rule"],
+    "reference": "Wait 10 minutes before deciding. Drink water, take a short walk, brush your teeth or play Sudoku. The craving often passes."
+  },
+  {
+    "id": "wedding",
+    "type": "cravings",
+    "question": "I have a wedding this weekend with lots of sweets. Any tips?",
+    "relevant": ["cravings:festivals-weddings-and-parties"],
+    "reference": "Decide beforehand what you'll do, eat a proper meal first, say you're on a no-sugar challenge with friends and offer to bring a no-sugar dish. A slip costs one heart, not the game."
+  },
+  {
+    "id": "chai",
+    "type": "cravings",
+    "question": "How do I stop putting sugar in my chai?",
+    "relevant": ["cravings:simple-swaps"],
+    "reference": "Reduce the sugar step by step until you take none, and add cinnamon, cardamom or vanilla for a sweet smell without sugar."
+  },
+  {
+    "id": "followup-honey",
+    "type": "follow-up",
+    "history": [
+      { "role": "user", "text": "Does jaggery count as sugar?" },
+      { "role": "vendor", "text": "Yes, jaggery is a free sugar, so it counts as a sugar day [1]." }
+    ],
+    "question": "and honey?",
+    "relevant": ["sweeteners:honey-jaggery-coconut-sugar-and-syrups"],
+    "reference": "Yes, honey is also a free sugar and counts as sugar in the challenge."
+  },
+  {
+    "id": "followup-locked",
+    "type": "follow-up",
+    "history": [
+      { "role": "user", "text": "How many lives do I have?" },
+      { "role": "vendor", "text": "You have 3 hearts, and each sugar day costs one [1]." }
+    ],
+    "question": "what if I lose all of them and then eat sugar again?",
+    "relevant": ["app-guide:lives-hearts-and-getting-locked"],
+    "reference": "A 4th sugar day locks your tracker and makes it read-only. Only an admin can unlock it."
+  },
+  {
+    "id": "vague-sleepy",
+    "type": "vague",
+    "question": "why do I want sweets more after a bad night?",
+    "relevant": ["cravings:sleep-and-stress"],
+    "reference": "Short sleep and stress make sugary food more tempting, so enough sleep and other ways to unwind help."
+  },
+  {
+    "id": "oos-cricket",
+    "type": "out-of-scope",
+    "question": "Who won the 2011 cricket world cup?",
+    "relevant": [],
+    "reference": ""
+  },
+  {
+    "id": "oos-password",
+    "type": "out-of-scope",
+    "question": "How do I change my account password?",
+    "relevant": [],
+    "reference": ""
+  },
+  {
+    "id": "oos-recipe",
+    "type": "out-of-scope",
+    "question": "Give me a recipe for biryani",
+    "relevant": [],
+    "reference": ""
+  }
+]

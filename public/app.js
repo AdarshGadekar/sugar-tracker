@@ -5,6 +5,7 @@ import {
 import { mountSudoku } from "./sudoku.js";
 import { CLEAN, SLIP, LAST_LIFE, GAME_OVER, TODAY_LINES, FUTURE_LINES, pick } from "./messages.js";
 import { createChat } from "./chat.js";
+import { createRagClient, isLocalHost } from "./rag-client.js";
 import { mountDiwali, celebrate } from "./diwali.js";
 import { mountTruck, stampDay, flipBoard } from "./truck.js";
 import { mountPlanner } from "./planner.js";
@@ -53,7 +54,9 @@ if (useMock) {
   supabase = createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY);
 }
 
-const chat = createChat({ supabase, $, replay });
+// Ask-the-vendor: local RAG server on localhost (npm run rag:serve), else the Supabase Edge Function.
+// The 🔍 runtime-checks line under each answer is shown on localhost only.
+const chat = createChat({ supabase, $, replay, rag: createRagClient(supabase), devChecks: isLocalHost() });
 mountTruck();
 const planner = mountPlanner({ supabase, toast: (m, bad) => toast(m, bad) });
 

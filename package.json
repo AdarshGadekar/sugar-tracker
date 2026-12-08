@@ -5,7 +5,12 @@
   "scripts": {
     "test": "node --test test/*.test.mjs",
     "config": "node scripts/build-config.mjs",
-    "serve": "npx --yes serve public -l 5173"
+    "serve": "npx --yes serve public -l 5173",
+    "rag:chunks": "node scripts/rag-ingest.mjs --dry-run",
+    "rag:ingest": "node scripts/rag-ingest.mjs",
+    "rag:eval": "node scripts/rag-eval.mjs",
+    "rag:ask": "node scripts/rag-ask.mjs",
+    "rag:eval:local": "node scripts/rag-eval.mjs --local",
+    "rag:serve": "node scripts/rag-serve.mjs"
   }
 }
-

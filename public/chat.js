@@ -2,6 +2,7 @@
 // Works the same against the real client and the local mock.
 
 const LIMIT = 100;
+const VENDOR_ID = "vendor";  // user_id of the vendor's bubbles in the Ask tab
 const COLS = "id, user_id, name, body, kind, created_at";
 const DM_COLS = "id, sender_id, recipient_id, body, created_at, read_at";
 
@@ -21,16 +22,18 @@ export function toDate(value) {
 /** Normalise a row so every created_at is a proper ISO string. */
 const normalise = (m) => ({ ...m, created_at: toDate(m.created_at).toISOString() });
 
-export function createChat({ supabase, $, replay }) {
+export function createChat({ supabase, $, replay, rag, devChecks = false }) {
   const panel = $("chat"), list = $("chat-list"), threadsEl = $("dm-threads");
   const form = $("chat-form"), input = $("chat-input"), errEl = $("chat-error");
   const badge = $("chat-badge"), backBtn = $("chat-back");
 
   let me = null, channel = null, open = false;
-  let view = "group";          // "group" | "threads" | "thread"
+  let view = "group";          // "group" | "threads" | "thread" | "ask"
   let other = null;            // { id, name } when view === "thread"
   let group = [];              // group messages, oldest -> newest
   let thread = [];             // current DM thread, in the same shape as group messages
+  let askLog = [];             // "Ask the vendor" Q&A for this session, same shape as group messages
+  let asking = false;
   let threads = [];            // conversation list from dm_threads()
   let lastSeenId = 0;          // last group message seen
 
@@ -67,7 +70,9 @@ export function createChat({ supabase, $, replay }) {
     li.className = "msg" + (mine ? " mine" : "") + (grouped ? " grouped" : "");
 
     if (!mine && !grouped) {
-      li.append(Object.assign(document.createElement("span"), { className: "avatar xs", textContent: initial(m.name) }));
+      li.append(Object.assign(document.createElement("span"), {
+        className: "avatar xs", textContent: m.user_id === VENDOR_ID ? "🧑‍🍳" : initial(m.name),
+      }));
     }
     const box = document.createElement("div");
     box.className = "msg-box";
@@ -81,7 +86,20 @@ export function createChat({ supabase, $, replay }) {
       box.append(head);
     }
     box.append(Object.assign(document.createElement("p"), { className: "msg-text", textContent: m.body }));
-    if (mine) {
+    if (m.sources?.length) {
+      const src = document.createElement("ul");
+      src.className = "msg-sources";
+      src.setAttribute("aria-label", "Sources");
+      for (const s of m.sources) {
+        src.append(Object.assign(document.createElement("li"), { textContent: `[${s.n}] ${s.title} · ${s.heading}` }));
+      }
+      box.append(src);
+    }
+    if (devChecks && m.checks && !m.pending) box.append(checksLine(m.checks));
+    if (m.trace_id && !m.pending) box.append(feedbackRow(m));
+    if (m.pending) li.classList.add("pending");
+    if (m._ask) li.classList.add(m.user_id === VENDOR_ID ? "vendor" : "asker");
+    if (mine && !m._ask) {
       const del = Object.assign(document.createElement("button"), {
         type: "button", className: "msg-del", textContent: "Delete", title: "Delete message",
       });
@@ -93,7 +111,7 @@ export function createChat({ supabase, $, replay }) {
   }
 
   const dayDivider = (d) => Object.assign(document.createElement("li"), { className: "msg-day", textContent: dayFmt.format(d) });
-  const current = () => (view === "thread" ? thread : group);
+  const current = () => (view === "thread" ? thread : view === "ask" ? askLog : group);
 
   function renderMessages() {
     const msgs = current();
@@ -110,7 +128,9 @@ export function createChat({ supabase, $, replay }) {
     if (!msgs.length) {
       list.append(Object.assign(document.createElement("li"), {
         className: "msg-empty",
-        textContent: view === "thread" ? `Say hi to ${other?.name} 👋` : "No messages yet. Say hi 👋",
+        textContent: view === "thread" ? `Say hi to ${other?.name} 👋`
+          : view === "ask" ? "Ask me about hidden sugars, food labels, cravings or how Desserted works 🍨"
+          : "No messages yet. Say hi 👋",
       }));
     }
     toBottom();
@@ -188,14 +208,16 @@ export function createChat({ supabase, $, replay }) {
     backBtn.hidden = !isThread;
     errEl.hidden = true;
     document.querySelectorAll("#chat [data-tab]").forEach((b) => {
-      const on = b.dataset.tab === (v === "group" ? "group" : "direct");
+      const on = b.dataset.tab === (v === "group" || v === "ask" ? v : "direct");
       b.classList.toggle("on", on);
       b.setAttribute("aria-selected", String(on));
     });
-    $("chat-title").textContent = isThread ? other.name : v === "group" ? "Group chat" : "Direct messages";
+    $("chat-title").textContent = isThread ? other.name
+      : v === "group" ? "Group chat" : v === "ask" ? "Ask the vendor" : "Direct messages";
     $("chat-sub").textContent = isThread ? "Private — only you two can see this"
-      : v === "group" ? "Everyone on Desserted" : "Private 1-to-1 chats";
-    input.placeholder = isThread ? `Message ${other.name}…` : "Say something nice…";
+      : v === "group" ? "Everyone on Desserted"
+      : v === "ask" ? "Answers from the Desserted sugar guide, with sources" : "Private 1-to-1 chats";
+    input.placeholder = isThread ? `Message ${other.name}…` : v === "ask" ? "Is jaggery sugar? What's maltodextrin?…" : "Say something nice…";
     updateBadges();
   }
 
@@ -203,6 +225,100 @@ export function createChat({ supabase, $, replay }) {
     setView("group");
     renderMessages();
     markGroupSeen();
+  }
+
+  function showAsk() {
+    other = null;
+    setView("ask");
+    renderMessages();
+    input.focus({ preventScroll: true });
+  }
+
+  // ---------- Ask the vendor (RAG) ----------
+  let askSeq = 0;
+  const askMsg = (fields) => normalise({ id: `ask-${++askSeq}`, kind: "user", created_at: new Date().toISOString(), _ask: true, ...fields });
+
+  /** Turn the server's reply into the bubble: number each cited source the same way the answer does. */
+  function vendorReply(data) {
+    const passages = data.passages ?? [];
+    const sources = (data.sources ?? []).map((s) => ({ ...s, n: passages.findIndex((p) => p.id === s.id) + 1 }))
+      .filter((s) => s.n > 0).sort((a, b) => a.n - b.n);
+    return { body: data.answer, sources, trace_id: data.trace_id ?? null, checks: data.checks ?? null, rated: 0 };
+  }
+
+  // Runtime checks for this answer (shown only in local/mock mode, for learning and debugging).
+  function checksLine(c) {
+    const f2 = (x) => (typeof x === "number" ? x.toFixed(2) : "–");
+    const parts = [`best match ${f2(c.best_sim)}`];
+    if (typeof c.groundedness === "number") parts.push(`cited ${Math.round(c.groundedness * 100)}%`);
+    if (typeof c.relevance === "number") parts.push(`relevance ${f2(c.relevance)}`);
+    if (c.guard?.ran) parts.push(`guardrail ${c.guard.passed ? "pass" : "BLOCKED"} ${f2(c.guard.score)}`);
+    if (c.sampled) parts.push("sampled for judge");
+    if (typeof c.ms === "number") parts.push(`${(c.ms / 1000).toFixed(1)} s`);
+    return Object.assign(document.createElement("p"), { className: "msg-checks", textContent: "🔍 " + parts.join(" · ") });
+  }
+
+  // 👍 / 👎 — the player's own runtime signal. A 👎 then offers a one-tap reason.
+  const REASONS = ["Wrong", "Not helpful", "Didn't answer my question"];
+  function feedbackRow(m) {
+    const row = document.createElement("div");
+    row.className = "msg-feedback";
+    const rate = async (value, reason = null) => {
+      m.rated = value;
+      m.reason = reason;
+      if (view === "ask") renderMessages();
+      const { error } = await rag.feedback(m.trace_id, value, reason);
+      if (error) showError("Couldn't save your feedback.");
+    };
+    for (const [value, icon, label] of [[1, "👍", "Helpful"], [-1, "👎", "Not helpful"]]) {
+      const b = Object.assign(document.createElement("button"), { type: "button", textContent: icon, title: label, className: m.rated === value ? "on" : "" });
+      b.setAttribute("aria-label", label);
+      b.setAttribute("aria-pressed", String(m.rated === value));
+      b.addEventListener("click", () => rate(value));
+      row.append(b);
+    }
+    if (m.rated === -1) {
+      for (const r of REASONS) {
+        const chip = Object.assign(document.createElement("button"), { type: "button", textContent: r, className: "chip" + (m.reason === r ? " on" : "") });
+        chip.addEventListener("click", () => rate(-1, r));
+        row.append(chip);
+      }
+    } else if (m.rated === 1) {
+      row.append(Object.assign(document.createElement("span"), { className: "muted", textContent: "Thanks!" }));
+    }
+    return row;
+  }
+
+  async function errorText(error, fallback) {
+    // The Edge Function isn't deployed on this Supabase project yet (e.g. localhost without ?mock).
+    if (error?.context?.status === 404) {
+      return /^(localhost|127\.0\.0\.1)$/.test(location.hostname)
+        ? "The vendor isn't set up on this server yet. For the local RAG, open this page with ?mock (npm run rag:serve)."
+        : "The vendor isn't open yet. Check back soon! 🚚";
+    }
+    try {
+      const body = await error?.context?.json?.();
+      if (body?.error) return body.error;
+    } catch { /* not JSON */ }
+    return fallback;
+  }
+
+  async function askVendor(question) {
+    if (asking) return;
+    asking = true;
+    // history = earlier finished turns (not the pending bubble), oldest first
+    const history = askLog.filter((m) => !m.pending && !m.failed)
+      .map((m) => ({ role: m.user_id === VENDOR_ID ? "vendor" : "user", text: m.body })).slice(-6);
+    appendMessage(askMsg({ user_id: me.id, name: "You", body: question }));
+    const pending = askMsg({ user_id: VENDOR_ID, name: "The vendor 🧑‍🍳", body: "Hmm, let me check my notes…", pending: true });
+    appendMessage(pending);
+    const { data, error } = await rag.ask({ question, history });
+    asking = false;
+    const reply = error || !data?.answer
+      ? { body: await errorText(error, "The vendor dropped the ladle 🥄 Please try again."), sources: [], failed: true }
+      : vendorReply(data);
+    Object.assign(pending, reply, { pending: false });
+    if (view === "ask") renderMessages();
   }
 
   async function showThreads() {
@@ -367,6 +483,14 @@ export function createChat({ supabase, $, replay }) {
     e.preventDefault();
     const body = input.value.trim();
     if (!body) return;
+    if (view === "ask") {
+      if (asking) return;
+      input.value = "";
+      errEl.hidden = true;
+      await askVendor(body);
+      input.focus({ preventScroll: true });
+      return;
+    }
     input.disabled = true;
     const res = view === "thread"
       ? await supabase.from("direct_messages").insert({ recipient_id: other.id, body }).select(DM_COLS).single()
@@ -434,7 +558,7 @@ export function createChat({ supabase, $, replay }) {
   $("chat-close").addEventListener("click", () => setOpen(false));
   backBtn.addEventListener("click", showThreads);
   document.querySelectorAll("#chat [data-tab]").forEach((b) =>
-    b.addEventListener("click", () => (b.dataset.tab === "group" ? showGroup() : showThreads())));
+    b.addEventListener("click", () => (b.dataset.tab === "group" ? showGroup() : b.dataset.tab === "ask" ? showAsk() : showThreads())));
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && open) setOpen(false); });
   form.addEventListener("submit", send);
 
@@ -457,9 +581,15 @@ export function createChat({ supabase, $, replay }) {
       channel = null;
       if (old) supabase.removeChannel(old);
       me = null;
-      group = []; thread = []; threads = []; other = null;
+      group = []; thread = []; threads = []; askLog = []; other = null; asking = false;
       setOpen(false);
       badge.hidden = true;
+    },
+    /** Open the "Ask the vendor" tab (e.g. from the vendor on the truck). */
+    openAsk() {
+      if (!me) return;
+      setOpen(true);
+      showAsk();
     },
     /** Open a private conversation (e.g. from the leaderboard). */
     openDM(person) {

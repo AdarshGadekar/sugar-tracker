@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Vendor RAG Monitor</title>
+<style>
+  :root { --bg: #f6f4ef; --card: #fff; --ink: #1c2233; --muted: #667085; --line: #e3dfd6; --good: #12805c; --bad: #c0392b;
+    --warn: #b7791f; --accent: #d6336c; --chip: #f1ede4; color-scheme: light; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #12151f; --card: #1b2030; --ink: #e8eaf0; --muted: #98a2b3; --line: #2c3346;
+    --good: #3ccf91; --bad: #ff6b6b; --warn: #f6c453; --accent: #ff6fa3; --chip: #252b3d; color-scheme: dark; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 1180px; margin: 0 auto; padding: 20px 16px 60px; }
+  h1 { font-size: 1.4rem; margin: 0 0 2px; } h2 { font-size: 1rem; margin: 28px 0 10px; }
+  .muted { color: var(--muted); } .small { font-size: .8rem; }
+  .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+  button { font: inherit; border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 8px; padding: 7px 12px; cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  .alerts { margin: 12px 0; padding: 10px 14px; border-radius: 10px; border: 1px solid var(--bad); background: color-mix(in srgb, var(--bad) 10%, var(--card)); }
+  .ok { border-color: var(--good); background: color-mix(in srgb, var(--good) 10%, var(--card)); }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
+  .tile { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
+  .tile b { display: block; font-size: 1.5rem; font-variant-numeric: tabular-nums; }
+  .tile .when { display: inline-block; margin-top: 6px; font-size: .7rem; padding: 2px 7px; border-radius: 99px; background: var(--chip); color: var(--muted); }
+  .bad { color: var(--bad); } .good { color: var(--good); } .warn { color: var(--warn); }
+  .scroll { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-size: .75rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+  td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  tr.trace { cursor: pointer; } tr.trace:hover td { background: color-mix(in srgb, var(--accent) 5%, transparent); }
+  .flag { display: inline-block; margin: 1px 4px 1px 0; padding: 1px 7px; border-radius: 99px; font-size: .72rem; background: color-mix(in srgb, var(--bad) 14%, transparent); color: var(--bad); }
+  pre { white-space: pre-wrap; word-break: break-word; margin: 0; font: 12px/1.45 ui-monospace, Consolas, monospace; }
+  .detail td { background: var(--chip); }
+  .legend { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; }
+  .legend div { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px; font-size: .82rem; }
+</style>
+</head>
+<body>
+<main>
+  <div class="bar">
+    <div>
+      <h1>Ask-the-vendor · runtime monitor</h1>
+      <div id="info" class="muted small"></div>
+    </div>
+    <div>
+      <button id="judge">Judge pending now</button>
+      <button id="export">Export flagged → golden candidates</button>
+      <button id="refresh">Refresh</button>
+    </div>
+  </div>
+  <div id="alerts"></div>
+  <div id="tiles" class="tiles"></div>
+
+  <h2>By version <span class="muted small">— did changing the pipeline or model move live quality?</span></h2>
+  <div class="scroll"><table id="versions"></table></div>
+
+  <h2>Flagged answers <span class="muted small">— review these; good ones become golden-set test cases</span></h2>
+  <div class="scroll"><table id="flagged"></table></div>
+
+  <h2>Knowledge gaps <span class="muted small">— questions the docs couldn't answer (add content, or keep refusing)</span></h2>
+  <div class="scroll"><table id="gaps"></table></div>
+
+  <h2>Recent traces <span class="muted small">— click a row for the full trace</span></h2>
+  <div class="scroll"><table id="traces"></table></div>
+
+  <h2>What runs when</h2>
+  <div class="legend">
+    <div><b>Every request, free</b><br>retrieval gate (best match vs threshold), groundedness (citations), latency, tokens</div>
+    <div><b>Every request, 1 embedding</b><br>answer relevance = cosine(question, answer)</div>
+    <div><b>Inline guardrail, LLM</b><br>faithfulness judged <i>before</i> the player sees the answer — only for high-risk sources; blocks below the minimum</div>
+    <div><b>Sampled, after the reply, LLM</b><br>faithfulness + context precision (judge decides which chunks were relevant)</div>
+    <div><b>By the player</b><br>👍 / 👎 with a reason. Every 👎 is judged too.</div>
+    <div><b>Not possible at runtime</b><br>context recall, correctness, ROUGE — they need the right answer. Those run in <code>npm run rag:eval:local</code>.</div>
+  </div>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const f2 = (x) => (typeof x === "number" ? x.toFixed(2) : "–");
+const pct = (x) => (typeof x === "number" ? Math.round(x * 100) + "%" : "–");
+const secs = (ms) => (typeof ms === "number" ? (ms / 1000).toFixed(1) + " s" : "–");
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter((k) => k != null)); return e; };
+const tone = (v, good, bad, higherIsBetter = true) => v == null ? "" : (higherIsBetter ? (v >= good ? "good" : v < bad ? "bad" : "warn") : (v <= good ? "good" : v > bad ? "bad" : "warn"));
+const openRows = new Set();
+
+function tile(label, value, when, cls = "", sub = "") {
+  return el("div", { className: "tile" }, el("span", { className: "muted small", textContent: label }),
+    el("b", { className: cls, textContent: value }), sub ? el("div", { className: "muted small", textContent: sub }) : null,
+    el("span", { className: "when", textContent: when }));
+}
+function table(id, head, rows) {
+  const t = $(id); t.replaceChildren(el("tr", {}, ...head.map((h) => el("th", { textContent: h }))));
+  if (!rows.length) t.append(el("tr", {}, el("td", { colSpan: head.length, className: "muted", textContent: "Nothing yet." })));
+  rows.forEach((r) => t.append(r));
+}
+
+async function load() {
+  const data = await (await fetch("/local-rag/traces")).json();
+  const s = data.summary, i = data.info;
+  $("info").textContent = `${i.pipeline} · ${i.provider}/${i.model} · judge ${i.judgeModel} · guard ${i.runtime.guard} (min ${i.runtime.guardMin}) · sample ${Math.round(i.runtime.sampleRate * 100)}% · min-sim ${i.minSimilarity} · auto-refresh 5 s`;
+
+  $("alerts").replaceChildren(s.alerts.length
+    ? el("div", { className: "alerts" }, el("b", { textContent: "⚠ Alerts" }), el("ul", {}, ...s.alerts.map((a) => el("li", { textContent: a }))))
+    : el("div", { className: "alerts ok", textContent: s.questions ? "✓ No alerts: every average is within its threshold." : "No questions yet. Open the app (/?mock), go to Chat → Ask 🍨 and ask something." }));
+
+  const refusals = Object.entries(s.refusals).map(([k, v]) => `${k} ${v}`).join(", ");
+  $("tiles").replaceChildren(
+    tile("Questions", s.questions, "every request"),
+    tile("Answered", pct(s.answerRate), "every request", "", refusals ? `refused: ${refusals}` : ""),
+    tile("Avg best match (cosine)", f2(s.bestSim), "every request · free"),
+    tile("Groundedness (cited sentences)", pct(s.groundedness), "every request · free", tone(s.groundedness, 0.9, 0.8)),
+    tile("Answer relevance", f2(s.relevance), "every request · 1 embedding", tone(s.relevance, 0.45, 0.3)),
+    tile("Guardrail", `${s.guardRuns} run · ${s.guardBlocks} blocked`, "inline · high-risk only"),
+    tile("Faithfulness", f2(s.faithfulness), "guardrail + sampled judge", tone(s.faithfulness, 0.9, 0.85), `${s.faithfulnessN} scored`),
+    tile("Context precision (judged)", f2(s.contextPrecision), "sampled judge", tone(s.contextPrecision, 0.8, 0.6), `${s.judged} judged · ${s.pendingJudge} pending`),
+    tile("Feedback", `👍 ${s.up} · 👎 ${s.down}`, "player", tone(s.downRate, 0.1, 0.2, false)),
+    tile("Latency p50 / p95", `${secs(s.p50Ms)} / ${secs(s.p95Ms)}`, "every request", tone(s.p95Ms, 6000, 8000, false)),
+    tile("Tokens", `${s.tokens.input.toLocaleString()} in`, "every request", "", `${s.tokens.output.toLocaleString()} out`),
+  );
+
+  table("versions", ["Version", "Questions", "Answered", "Groundedness", "Relevance", "Faithfulness", "p95"],
+    s.byVersion.map((v) => el("tr", {}, el("td", { textContent: v.version }), el("td", { className: "num", textContent: v.questions }),
+      el("td", { className: "num", textContent: pct(v.answerRate) }), el("td", { className: "num", textContent: pct(v.groundedness) }),
+      el("td", { className: "num", textContent: f2(v.relevance) }), el("td", { className: "num", textContent: f2(v.faithfulness) }),
+      el("td", { className: "num", textContent: secs(v.p95Ms) }))));
+
+  table("flagged", ["When", "Question", "Why"], s.flagged.slice(0, 30).map((x) => el("tr", {},
+    el("td", { className: "num muted", textContent: new Date(x.at).toLocaleTimeString() }), el("td", { textContent: x.question }),
+    el("td", {}, ...x.flags.map((f) => el("span", { className: "flag", textContent: f }))))));
+
+  table("gaps", ["Question", "Best match", "Why refused"], s.gaps.slice(0, 30).map((g) => el("tr", {},
+    el("td", { textContent: g.question }), el("td", { className: "num", textContent: f2(g.best_sim) }), el("td", { className: "muted", textContent: g.why }))));
+
+  const rows = [];
+  for (const t of data.traces.slice(0, 60)) {
+    const c = t.checks || {};
+    const faith = t.judged?.faithfulness?.score ?? c.faithfulness?.score;
+    const status = t.answered ? "answered" : `refused: ${t.refused_by}`;
+    const r = el("tr", { className: "trace" },
+      el("td", { className: "num muted", textContent: new Date(t.at).toLocaleTimeString() }),
+      el("td", { textContent: t.question }),
+      el("td", { className: t.answered ? "good" : "warn", textContent: status }),
+      el("td", { className: "num", textContent: f2(t.best_sim) }),
+      el("td", { className: "num", textContent: c.groundedness ? `${c.groundedness.cited}/${c.groundedness.sentences}` : "–" }),
+      el("td", { className: "num", textContent: f2(c.relevance) }),
+      el("td", { className: "num", textContent: c.guard?.ran ? (c.guard.passed ? "pass " : "BLOCK ") + f2(c.guard.score) : "–" }),
+      el("td", { className: "num", textContent: f2(faith) + (t.judged ? " ✓" : t.sampled ? " ⏳" : "") }),
+      el("td", { className: "num", textContent: f2(t.judged?.contextPrecision) }),
+      el("td", { className: "num", textContent: t.feedback ? (t.feedback.value === 1 ? "👍" : "👎") : "" }),
+      el("td", { className: "num", textContent: secs(t.timings?.total) }));
+    const detail = el("tr", { className: "detail", hidden: !openRows.has(t.id) }, el("td", { colSpan: 11 }, el("pre", { textContent: JSON.stringify(t, null, 2) })));
+    r.addEventListener("click", () => { detail.hidden = !detail.hidden; detail.hidden ? openRows.delete(t.id) : openRows.add(t.id); });
+    rows.push(r, detail);
+  }
+  table("traces", ["Time", "Question", "Status", "Best", "Cited", "Relev.", "Guard", "Faith.", "Ctx P", "👍👎", "Time"], rows);
+}
+
+$("refresh").onclick = load;
+$("judge").onclick = async () => { $("judge").disabled = true; const r = await (await fetch("/local-rag/judge-pending", { method: "POST" })).json(); $("judge").disabled = false; $("judge").textContent = `Judged ${r.judged}`; setTimeout(() => ($("judge").textContent = "Judge pending now"), 3000); load(); };
+$("export").onclick = async () => { const r = await (await fetch("/local-rag/golden-candidates", { method: "POST" })).json(); $("export").textContent = `Wrote ${r.written} → rag-eval/golden-candidates.json`; };
+load();
+setInterval(load, 5000);
+</script>
+</body>
+</html>
