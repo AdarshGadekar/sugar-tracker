@@ -1,4 +1,4 @@
-// Just enough of supabase-js for the ask-vendor flow test: auth.getUser, the RAG RPCs and trace inserts,
+// Just enough of supabase-js for the Edge Function flow tests: auth.getUser, the RAG RPCs, trace inserts and reads,
 // backed by the real knowledge/*.md chunks and the toy embedding.
 import { readdirSync, readFileSync } from "node:fs";
 import { chunkMarkdown, embedText } from "../../supabase/functions/_shared/rag-core.js";
@@ -43,6 +43,24 @@ export function createClient() {
     },
     from(table) {
       return {
+        // read: select(...).gte(col, v).eq(col, v).order(col, { ascending }).limit(n), awaited
+        select() {
+          const rows = table === "rag_traces" ? [...state.traces] : [];
+          const filters = [];
+          let order = null, limit = Infinity;
+          const q = {
+            gte: (c, v) => (filters.push((r) => r[c] >= v), q),
+            eq: (c, v) => (filters.push((r) => r[c] === v), q),
+            order: (c, o = {}) => ((order = { c, asc: o.ascending !== false }), q),
+            limit: (n) => ((limit = n), q),
+            then(res, rej) {
+              let out = rows.filter((r) => filters.every((f) => f(r)));
+              if (order) out.sort((a, b) => (a[order.c] < b[order.c] ? -1 : a[order.c] > b[order.c] ? 1 : 0) * (order.asc ? 1 : -1));
+              return Promise.resolve({ data: out.slice(0, limit), error: null }).then(res, rej);
+            },
+          };
+          return q;
+        },
         // supports both `await insert(row)` and `insert(row).select("id").single()`
         insert(r) {
           const id = state.traces.length + 1;

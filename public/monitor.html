@@ -3,7 +3,14 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex, nofollow" />
+<meta name="referrer" content="no-referrer" />
 <title>Vendor RAG Monitor</title>
+<!-- Two modes, one page:
+     local  /local-rag/monitor (npm run rag:serve): traces from rag-eval/traces.jsonl, judge + export on the server
+     live   /monitor.html on the deployed site: traces from the rag_traces table through the rag-dashboard
+            Edge Function, which needs RAG_EVAL_SECRET. The secret is kept in sessionStorage (this tab only). -->
+<script src="/config.js"></script>
 <style>
   :root { --bg: #f6f4ef; --card: #fff; --ink: #1c2233; --muted: #667085; --line: #e3dfd6; --good: #12805c; --bad: #c0392b;
     --warn: #b7791f; --accent: #d6336c; --chip: #f1ede4; color-scheme: light; }
@@ -35,19 +42,38 @@
   .detail td { background: var(--chip); }
   .legend { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; }
   .legend div { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px; font-size: .82rem; }
+  select, input { font: inherit; border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 8px; padding: 7px 10px; }
+  .lock { max-width: 420px; margin: 12vh auto 0; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 22px; }
+  .lock form { display: flex; gap: 8px; margin-top: 12px; } .lock input { flex: 1; min-width: 0; }
+  .err { color: var(--bad); margin-top: 8px; min-height: 1.2em; }
+  [hidden] { display: none !important; }
 </style>
 </head>
 <body>
-<main>
+<div id="lock" class="lock" hidden>
+  <h1>Vendor monitor</h1>
+  <p class="muted small">Live player questions. Enter the dashboard secret (<code>RAG_EVAL_SECRET</code> from the Supabase function secrets). It stays in this tab only.</p>
+  <form id="lockForm">
+    <input id="secret" type="password" autocomplete="off" spellcheck="false" placeholder="Secret" aria-label="Dashboard secret" required />
+    <button type="submit">Open</button>
+  </form>
+  <div id="lockErr" class="err" role="alert"></div>
+</div>
+<main id="dash" hidden>
   <div class="bar">
     <div>
       <h1>Ask-the-vendor · runtime monitor</h1>
       <div id="info" class="muted small"></div>
     </div>
     <div>
+      <select id="days" aria-label="Time window" hidden>
+        <option value="1">Last 24 h</option><option value="7" selected>Last 7 days</option>
+        <option value="30">Last 30 days</option><option value="90">Last 90 days</option>
+      </select>
       <button id="judge">Judge pending now</button>
       <button id="export">Export flagged → golden candidates</button>
       <button id="refresh">Refresh</button>
+      <button id="lockBtn" hidden>Lock</button>
     </div>
   </div>
   <div id="alerts"></div>
@@ -59,7 +85,7 @@
   <h2>Flagged answers <span class="muted small">— review these; good ones become golden-set test cases</span></h2>
   <div class="scroll"><table id="flagged"></table></div>
 
-  <h2>Knowledge gaps <span class="muted small">— questions the docs couldn't answer (add content, or keep refusing)</span></h2>
+  <h2>Knowledge gaps <span class="muted small">— questions the guide couldn't answer: refused, or answered from general food knowledge (add content, or keep as is)</span></h2>
   <div class="scroll"><table id="gaps"></table></div>
 
   <h2>Recent traces <span class="muted small">— click a row for the full trace</span></h2>
@@ -77,6 +103,9 @@
 </main>
 <script>
 const $ = (id) => document.getElementById(id);
+const LIVE = location.pathname !== "/local-rag/monitor";
+const KEY = "rag-monitor-secret";
+let lastData = null, timer = null;
 const f2 = (x) => (typeof x === "number" ? x.toFixed(2) : "–");
 const pct = (x) => (typeof x === "number" ? Math.round(x * 100) + "%" : "–");
 const secs = (ms) => (typeof ms === "number" ? (ms / 1000).toFixed(1) + " s" : "–");
@@ -95,14 +124,31 @@ function table(id, head, rows) {
   rows.forEach((r) => t.append(r));
 }
 
+async function fetchData() {
+  if (!LIVE) return (await fetch("/local-rag/traces")).json();
+  const base = window.SUGAR_CONFIG?.SUPABASE_URL;
+  if (!base) throw new Error("No Supabase URL (config.js missing).");
+  const res = await fetch(`${base}/functions/v1/rag-dashboard?days=${$("days").value}`, {
+    headers: { "x-eval-secret": sessionStorage.getItem(KEY) ?? "" }, cache: "no-store",
+  });
+  if (res.status === 403) { lock("Wrong secret."); return null; }
+  if (!res.ok) throw new Error(`Dashboard returned ${res.status}`);
+  return res.json();
+}
+
 async function load() {
-  const data = await (await fetch("/local-rag/traces")).json();
+  let data;
+  try { data = await fetchData(); } catch (e) { $("alerts").replaceChildren(el("div", { className: "alerts", textContent: `⚠ ${e.message}` })); return; }
+  if (!data) return;
+  lastData = data;
   const s = data.summary, i = data.info;
-  $("info").textContent = `${i.pipeline} · ${i.provider}/${i.model} · judge ${i.judgeModel} · guard ${i.runtime.guard} (min ${i.runtime.guardMin}) · sample ${Math.round(i.runtime.sampleRate * 100)}% · min-sim ${i.minSimilarity} · auto-refresh 5 s`;
+  $("info").textContent = LIVE
+    ? `LIVE · ${i.rows} questions in the last ${i.days} day(s)${i.truncated ? " (capped)" : ""} · ${i.pipeline} · ${i.provider}${i.model ? "/" + i.model : ""} · guard ${i.runtime.guard} (min ${i.runtime.guardMin}) · sample ${Math.round(i.runtime.sampleRate * 100)}% · min-sim ${i.minSimilarity} · general answers ${i.general ? "on" : "off"} · auto-refresh 30 s`
+    : `${i.pipeline} · ${i.provider}/${i.model} · judge ${i.judgeModel} · guard ${i.runtime.guard} (min ${i.runtime.guardMin}) · sample ${Math.round(i.runtime.sampleRate * 100)}% · min-sim ${i.minSimilarity} · auto-refresh 5 s`;
 
   $("alerts").replaceChildren(s.alerts.length
     ? el("div", { className: "alerts" }, el("b", { textContent: "⚠ Alerts" }), el("ul", {}, ...s.alerts.map((a) => el("li", { textContent: a }))))
-    : el("div", { className: "alerts ok", textContent: s.questions ? "✓ No alerts: every average is within its threshold." : "No questions yet. Open the app (/?mock), go to Chat → Ask 🍨 and ask something." }));
+    : el("div", { className: "alerts ok", textContent: s.questions ? "✓ No alerts: every average is within its threshold." : LIVE ? "No player questions in this window yet." : "No questions yet. Open the app (/?mock), go to Chat → Ask 🍨 and ask something." }));
 
   const refusals = Object.entries(s.refusals).map(([k, v]) => `${k} ${v}`).join(", ");
   $("tiles").replaceChildren(
@@ -126,7 +172,7 @@ async function load() {
       el("td", { className: "num", textContent: secs(v.p95Ms) }))));
 
   table("flagged", ["When", "Question", "Why"], s.flagged.slice(0, 30).map((x) => el("tr", {},
-    el("td", { className: "num muted", textContent: new Date(x.at).toLocaleTimeString() }), el("td", { textContent: x.question }),
+    el("td", { className: "num muted", textContent: when(x.at) }), el("td", { textContent: x.question }),
     el("td", {}, ...x.flags.map((f) => el("span", { className: "flag", textContent: f }))))));
 
   table("gaps", ["Question", "Best match", "Why refused"], s.gaps.slice(0, 30).map((g) => el("tr", {},
@@ -136,9 +182,9 @@ async function load() {
   for (const t of data.traces.slice(0, 60)) {
     const c = t.checks || {};
     const faith = t.judged?.faithfulness?.score ?? c.faithfulness?.score;
-    const status = t.answered ? "answered" : `refused: ${t.refused_by}`;
+    const status = t.answered ? (c.general ? "general answer" : c.small_talk ? "small talk" : "answered") : `refused: ${t.refused_by}`;
     const r = el("tr", { className: "trace" },
-      el("td", { className: "num muted", textContent: new Date(t.at).toLocaleTimeString() }),
+      el("td", { className: "num muted", textContent: when(t.at) }),
       el("td", { textContent: t.question }),
       el("td", { className: t.answered ? "good" : "warn", textContent: status }),
       el("td", { className: "num", textContent: f2(t.best_sim) }),
@@ -156,11 +202,64 @@ async function load() {
   table("traces", ["Time", "Question", "Status", "Best", "Cited", "Relev.", "Guard", "Faith.", "Ctx P", "👍👎", "Time"], rows);
 }
 
+// Older than today: show the date too.
+function when(at) {
+  const d = new Date(at);
+  return d.toDateString() === new Date().toDateString() ? d.toLocaleTimeString() : d.toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+}
+
+// Flagged answers and knowledge gaps as draft golden-set cases (same shape as rag-eval/golden-candidates.json).
+function candidatesFrom(data) {
+  const pick = new Map([...data.summary.flagged, ...data.summary.gaps].map((x) => [x.id, x]));
+  return data.traces.filter((t) => pick.has(t.id)).map((t) => ({
+    id: `live-${t.id}`, type: "from-production", question: t.question, relevant: [], reference: "",
+    _why: [...(pick.get(t.id).flags ?? []), ...(pick.get(t.id).why ? [pick.get(t.id).why] : [])],
+    _retrieved: t.chunk_ids, _answer: t.draft ?? t.answer,
+  }));
+}
+
+function start() {
+  $("lock").hidden = true;
+  $("dash").hidden = false;
+  load();
+  clearInterval(timer);
+  timer = setInterval(load, LIVE ? 30000 : 5000);
+}
+function lock(msg = "") {
+  clearInterval(timer);
+  sessionStorage.removeItem(KEY);
+  lastData = null;
+  ["tiles", "versions", "flagged", "gaps", "traces", "alerts"].forEach((id) => $(id).replaceChildren());
+  $("dash").hidden = true;
+  $("lock").hidden = false;
+  $("lockErr").textContent = msg;
+  $("secret").value = "";
+  $("secret").focus();
+}
+
 $("refresh").onclick = load;
-$("judge").onclick = async () => { $("judge").disabled = true; const r = await (await fetch("/local-rag/judge-pending", { method: "POST" })).json(); $("judge").disabled = false; $("judge").textContent = `Judged ${r.judged}`; setTimeout(() => ($("judge").textContent = "Judge pending now"), 3000); load(); };
-$("export").onclick = async () => { const r = await (await fetch("/local-rag/golden-candidates", { method: "POST" })).json(); $("export").textContent = `Wrote ${r.written} → rag-eval/golden-candidates.json`; };
-load();
-setInterval(load, 5000);
+if (LIVE) {
+  // The background judge runs on the server (rag-monitor), so there's nothing to trigger from here.
+  $("judge").hidden = true;
+  $("days").hidden = false;
+  $("lockBtn").hidden = false;
+  $("days").onchange = load;
+  $("lockBtn").onclick = () => lock();
+  $("export").textContent = "Download flagged → golden candidates";
+  $("export").onclick = () => {
+    if (!lastData) return;
+    const blob = new Blob([JSON.stringify(candidatesFrom(lastData), null, 2) + "\n"], { type: "application/json" });
+    const a = el("a", { href: URL.createObjectURL(blob), download: "golden-candidates.json" });
+    a.click();
+    URL.revokeObjectURL(a.href);
+  };
+  $("lockForm").onsubmit = (e) => { e.preventDefault(); sessionStorage.setItem(KEY, $("secret").value.trim()); $("secret").value = ""; start(); };
+  sessionStorage.getItem(KEY) ? start() : lock();
+} else {
+  $("judge").onclick = async () => { $("judge").disabled = true; const r = await (await fetch("/local-rag/judge-pending", { method: "POST" })).json(); $("judge").disabled = false; $("judge").textContent = `Judged ${r.judged}`; setTimeout(() => ($("judge").textContent = "Judge pending now"), 3000); load(); };
+  $("export").onclick = async () => { const r = await (await fetch("/local-rag/golden-candidates", { method: "POST" })).json(); $("export").textContent = `Wrote ${r.written} → rag-eval/golden-candidates.json`; };
+  start();
+}
 </script>
 </body>
 </html>

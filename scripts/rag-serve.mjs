@@ -44,7 +44,7 @@ const rag = await createLocalRag({
 const chunkById = new Map(rag.chunks.map((c) => [c.id, c]));
 
 const PUBLIC = fileURLToPath(new URL("../public/", import.meta.url));
-const MONITOR = fileURLToPath(new URL("./monitor.html", import.meta.url));
+const MONITOR = fileURLToPath(new URL("../public/monitor.html", import.meta.url));
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css",
   ".png": "image/png", ".jpg": "image/jpeg", ".svg": "image/svg+xml", ".json": "application/json", ".ico": "image/x-icon" };
 

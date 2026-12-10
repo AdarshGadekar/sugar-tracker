@@ -8,7 +8,11 @@ Status (2026-12-04): **built on branch `rag-vendor`, running with real models lo
 
 ## Runtime monitoring (live traffic, no reference answers)
 
-Start it with `npm run rag:serve`, then open:
+**Live dashboard:** https://sugar-tracker-ki0k.onrender.com/monitor.html shows real player questions from the
+`rag_traces` table through the `rag-dashboard` Edge Function. It asks for `RAG_EVAL_SECRET`; without it the
+function returns 403. The secret stays in that browser tab only (sessionStorage), and player user ids are never sent.
+
+**Local dashboard** (your own test questions): start it with `npm run rag:serve`, then open:
 - the app at http://localhost:5173/?mock and go to Chat → **Ask 🍨**
 - the dashboard at http://localhost:5173/local-rag/monitor
 
