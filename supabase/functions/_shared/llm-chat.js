@@ -15,14 +15,15 @@ const ENDPOINTS = {
 /**
  * @returns {Promise<{ text: string, model: string, refused: boolean, usage: { input: number, output: number, reasoning: number } | null }>}
  */
-export async function chatCompletion({ provider = "openai", apiKey, model, system, prompt, maxTokens = 2000, fetchImpl = fetch }) {
+// temperature 0: answers come from the passages, so we want the most predictable wording, not variety.
+export async function chatCompletion({ provider = "openai", apiKey, model, system, prompt, maxTokens = 2000, temperature = 0, fetchImpl = fetch }) {
   const url = ENDPOINTS[provider];
   if (!url) throw new Error(`Unknown provider ${provider}`);
   if (!apiKey) throw new Error(`No API key for ${provider}`);
   const messages = [{ role: "system", content: system }, { role: "user", content: prompt }];
   const body = provider === "sarvam"
-    ? { model, messages, max_tokens: maxTokens, reasoning_effort: null }
-    : { model, messages, max_completion_tokens: maxTokens, ...(/^gpt-5/.test(model) ? { reasoning_effort: "none" } : {}) };
+    ? { model, messages, max_tokens: maxTokens, temperature, reasoning_effort: null }
+    : { model, messages, max_completion_tokens: maxTokens, temperature, ...(/^gpt-5/.test(model) ? { reasoning_effort: "none" } : {}) };
 
   let res, data;
   for (let attempt = 0; attempt < 3; attempt++) {
