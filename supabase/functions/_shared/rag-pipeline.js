@@ -7,7 +7,10 @@
 // deps.vectorSearch(vector, n)        -> [{ id, doc, title, heading, content, similarity }]  best first
 // deps.keywordSearch(text, n)         -> [{ id, doc, title, heading, content, rank }]        best first
 // deps.complete({ role, system, prompt, effort }) -> { text, refused, model, usage? }
-//   role is "rewrite" | "rerank" | "answer" | "judge", so a caller can use a different model per role.
+//   role is "rewrite" | "rerank" | "answer" | "general" | "judge", so a caller can use a different model per role.
+//
+// opts.general: when the guide can't answer, let the model answer food / cooking / recipe questions from
+// general knowledge (GENERAL_SYSTEM, no added sugar, no citations). Off-topic questions are still refused.
 //
 // RUNTIME CHECKS (opts.runtime) — these need no reference answer, so they run on live traffic:
 //   groundedness   every answer, free: share of factual sentences that cite a real passage
@@ -19,8 +22,9 @@
 import {
   ANSWER_SYSTEM, buildAnswerPrompt, buildContextRelevancePrompt, buildFaithfulnessPrompt, buildRerankPrompt,
   buildRewritePrompt, cleanAnswer, CONTEXT_RELEVANCE_SYSTEM, contextPrecision, cosineSim, DONT_KNOW_REPLIES,
-  FAITHFULNESS_SYSTEM, groundedness, guardFallback, guardApplies, isDontKnow, parseCitations, parseFaithfulness,
-  parseRelevantList, parseRerank, parseRewrite, REWRITE_SYSTEM, RERANK_SYSTEM, rrf, stripCitations,
+  FAITHFULNESS_SYSTEM, GENERAL_SYSTEM, buildGeneralPrompt, groundedness, guardFallback, guardApplies, isDontKnow,
+  isOffTopic, parseCitations, parseFaithfulness, parseRelevantList, parseRerank, parseRewrite, REWRITE_SYSTEM, RERANK_SYSTEM, rrf, SMALL_TALK_REPLIES, smallTalkKind,
+  stripCitations,
 } from "./rag-core.js";
 
 const now = () => performance.now();
@@ -35,7 +39,7 @@ export const DEFAULT_RUNTIME = {
 
 export async function runPipeline({
   question, history = [], cfg, minSimilarity, deps, judge = false, retrieveOnly = false, rand = Math.random,
-  runtime = null,
+  runtime = null, general: allowGeneral = false,
 }) {
   const rt = runtime ? { ...DEFAULT_RUNTIME, ...runtime } : null;
   const t0 = now();
@@ -49,6 +53,19 @@ export async function runPipeline({
     return r;
   };
   const dontKnow = () => DONT_KNOW_REPLIES[Math.floor(rand() * DONT_KNOW_REPLIES.length)];
+
+  // ---------- 0. small talk ("hi", "thanks", "bye"): friendly canned reply, no search, no LLM ----------
+  const talk = retrieveOnly ? null : smallTalkKind(question);
+  if (talk) {
+    const replies = SMALL_TALK_REPLIES[talk];
+    timings.total = Math.round(now() - t0);
+    return {
+      cfg, queries: [question], searches: [], candidates: [], rerankOrder: null, finalIds: [], finalChunks: [],
+      bestSim: -1, minSimilarity, llmCalls, timings, answered: true, answer: replies[Math.floor(rand() * replies.length)],
+      cited: [], prompt: null, refusedBy: null, faithfulness: undefined, general: false,
+      checks: rt || judge ? { smallTalk: talk, sampled: false } : null,
+    };
+  }
 
   // ---------- 1. rewrite / multi-query ----------
   let queries = [question];
@@ -127,12 +144,28 @@ export async function runPipeline({
     }
   }
 
+  // ---------- 5b. general food fallback: not in the guide, but still a food question ----------
+  let general = false;
+  if (!answered && allowGeneral) {
+    t = now();
+    const r = await llm("general", GENERAL_SYSTEM, buildGeneralPrompt(question, history));
+    lap("general", t);
+    const text = String(r.text ?? "").trim();
+    if (!r.refused && !isOffTopic(text)) {
+      answered = general = true;
+      answer = text;
+      refusedBy = null;
+    } else {
+      refusedBy = "off-topic";
+    }
+  }
+
   // ---------- 6. runtime checks on the answer ----------
   let checks = null;
   let faithfulness;
   if (rt || judge) {
-    checks = { bestSim, threshold: minSimilarity, refusedBy };
-    if (answered) {
+    checks = { bestSim, threshold: minSimilarity, refusedBy, ...(general ? { general: true } : {}) };
+    if (answered && !general) {      // general answers cite nothing, so the citation checks don't apply
       // groundedness (free)
       checks.groundedness = groundedness(draft, finalChunks.length);
       // answer relevance (one embedding of the answer)
@@ -173,7 +206,7 @@ export async function runPipeline({
   }
 
   timings.total = Math.round(now() - t0);
-  return { ...base, answered, answer, cited, prompt, refusedBy, faithfulness, checks };
+  return { ...base, answered, answer, cited, prompt, refusedBy, faithfulness, checks, general };
 }
 
 /**

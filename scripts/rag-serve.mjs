@@ -89,7 +89,7 @@ async function api(req, res, path) {
     const cfg = pipelineConfig(PIPELINE);
     const id = newTraceId();
     try {
-      const r = await runPipeline({ question: q.question, history, cfg, minSimilarity, deps: rag.deps, runtime });
+      const r = await runPipeline({ question: q.question, history, cfg, minSimilarity, deps: rag.deps, runtime, general: true });
       const trace = traceFromResult(r, { id, question: q.question, history, provider: rag.info.provider, model: rag.info.model, pipeline: cfg.name });
       appendEvent(trace);
       const c = trace.checks;
@@ -97,8 +97,8 @@ async function api(req, res, path) {
         + `${c.groundedness ? ` · grounded ${c.groundedness.cited}/${c.groundedness.sentences}` : ""}${typeof c.relevance === "number" ? ` · rel ${c.relevance.toFixed(2)}` : ""}`
         + `${c.guard?.ran ? ` · guard ${c.guard.passed ? "pass" : "BLOCK"} ${c.guard.score?.toFixed(2) ?? ""}` : ""} · ${r.timings.total} ms${trace.sampled ? " · sampled" : ""}`);
       send(res, 200, {
-        trace_id: id, answered: r.answered, answer: r.answer, pipeline: cfg.name,
-        passages: (r.answered ? r.finalChunks : r.refusedBy === "guardrail" ? r.cited : []).map((x) => ({ id: x.id, title: x.title, heading: x.heading })),
+        trace_id: id, answered: r.answered, answer: r.answer, general: !!r.general, pipeline: cfg.name,
+        passages: (r.answered && !r.general ? r.finalChunks : r.refusedBy === "guardrail" ? r.cited : []).map((x) => ({ id: x.id, title: x.title, heading: x.heading })),
         sources: r.cited.map((x) => ({ id: x.id, title: x.title, heading: x.heading })),
         checks: { best_sim: r.bestSim, groundedness: c.groundedness?.coverage ?? null, relevance: c.relevance, guard: c.guard, faithfulness: c.faithfulness?.score ?? null, sampled: trace.sampled, ms: r.timings.total },
       });

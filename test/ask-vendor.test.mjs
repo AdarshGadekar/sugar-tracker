@@ -92,13 +92,30 @@ test("v4: fetches wide (20) then re-ranks down to k", async () => {
   assert.deepEqual(r.body.debug.final, r.body.debug.candidates.map((c) => c.id).reverse().slice(0, 5));
 });
 
-test("below the similarity threshold: no LLM call, polite refusal", async () => {
-  const r = await call({ question: "Who won the 2011 cricket world cup?", pipeline: "v1" });
+test("below the similarity threshold, general fallback off: no LLM call, polite refusal", async () => {
+  const r = await call({ question: "Who won the 2011 cricket world cup?", pipeline: "v1", general: false });
   assert.equal(r.status, 200);
   assert.equal(r.body.answered, false);
   assert.ok(r.body.debug.bestSim < 0.3);
   assert.deepEqual(llm(), []);
   assert.deepEqual(r.body.sources, []);
+});
+
+test("below the similarity threshold: off-topic is still refused after one general-fallback call", async () => {
+  const r = await call({ question: "Who won the 2011 cricket world cup?", pipeline: "v1" });
+  assert.equal(r.body.answered, false);
+  assert.equal(r.body.general, false);
+  assert.deepEqual(llm().map((c) => c.kind), ["general"]);
+  assert.equal(db().traces.at(-1).refused_by, "off-topic");
+});
+
+test("below the similarity threshold: a food question gets a general answer with no sources", async () => {
+  const r = await call({ question: "How do I make kheer?", pipeline: "v1" });
+  assert.equal(r.body.answered, true);
+  assert.equal(r.body.general, true);
+  assert.match(r.body.answer, /cardamom/);
+  assert.deepEqual(r.body.sources, []);
+  assert.deepEqual(r.body.passages, []);
 });
 
 test("retrieve_only (top-k sweeps) and k override make no LLM calls", async () => {

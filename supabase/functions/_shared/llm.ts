@@ -10,7 +10,7 @@ import Anthropic from "npm:@anthropic-ai/sdk";
 import { chatCompletion, DEFAULT_MODELS } from "./llm-chat.js";
 
 export type Effort = "low" | "medium" | "high";
-export type Role = "rewrite" | "rerank" | "answer" | "judge";
+export type Role = "rewrite" | "rerank" | "answer" | "general" | "judge";
 export interface CompleteOpts {
   role?: Role;
   system: string;

@@ -197,9 +197,23 @@
     "reference": ""
   },
   {
-    "id": "oos-recipe",
-    "type": "out-of-scope",
+    "id": "gen-recipe",
+    "type": "general",
     "question": "Give me a recipe for biryani",
+    "relevant": [],
+    "reference": ""
+  },
+  {
+    "id": "gen-dessert",
+    "type": "general",
+    "question": "How do I make kheer without sugar?",
+    "relevant": [],
+    "reference": ""
+  },
+  {
+    "id": "oos-capital",
+    "type": "out-of-scope",
+    "question": "What is the capital of France?",
     "relevant": [],
     "reference": ""
   }

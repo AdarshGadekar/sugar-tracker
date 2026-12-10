@@ -95,6 +95,9 @@ export function createChat({ supabase, $, replay, rag, devChecks = false }) {
       }
       box.append(src);
     }
+    if (m.general) {
+      box.append(Object.assign(document.createElement("p"), { className: "msg-general", textContent: "General food tip, not from the sugar guide" }));
+    }
     if (devChecks && m.checks && !m.pending) box.append(checksLine(m.checks));
     if (m.trace_id && !m.pending) box.append(feedbackRow(m));
     if (m.pending) li.classList.add("pending");
@@ -243,7 +246,7 @@ export function createChat({ supabase, $, replay, rag, devChecks = false }) {
     const passages = data.passages ?? [];
     const sources = (data.sources ?? []).map((s) => ({ ...s, n: passages.findIndex((p) => p.id === s.id) + 1 }))
       .filter((s) => s.n > 0).sort((a, b) => a.n - b.n);
-    return { body: data.answer, sources, trace_id: data.trace_id ?? null, checks: data.checks ?? null, rated: 0 };
+    return { body: data.answer, sources, general: !!data.general, trace_id: data.trace_id ?? null, checks: data.checks ?? null, rated: 0 };
   }
 
   // Runtime checks for this answer (shown only in local/mock mode, for learning and debugging).

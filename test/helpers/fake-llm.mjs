@@ -1,12 +1,13 @@
 // Fake LLM behaviour, keyed on which system prompt was sent. Shared by the fake fetch (OpenAI/Sarvam)
 // and the fake Anthropic SDK. Every call is recorded in globalThis.__llmCalls.
-import { ANSWER_SYSTEM, FAITHFULNESS_SYSTEM, REWRITE_SYSTEM, RERANK_SYSTEM } from "../../supabase/functions/_shared/rag-core.js";
+import { ANSWER_SYSTEM, FAITHFULNESS_SYSTEM, GENERAL_SYSTEM, REWRITE_SYSTEM, RERANK_SYSTEM } from "../../supabase/functions/_shared/rag-core.js";
 
 export const calls = (globalThis.__llmCalls ??= []);
 
 export function kindOf(system) {
   return system === REWRITE_SYSTEM ? "rewrite" : system === RERANK_SYSTEM ? "rerank"
-    : system === ANSWER_SYSTEM ? "answer" : system === FAITHFULNESS_SYSTEM ? "judge" : "unknown";
+    : system === ANSWER_SYSTEM ? "answer" : system === FAITHFULNESS_SYSTEM ? "judge"
+    : system === GENERAL_SYSTEM ? "general" : "unknown";
 }
 
 export function fakeReply(kind, prompt) {
@@ -16,6 +17,7 @@ export function fakeReply(kind, prompt) {
     return JSON.stringify({ ranking: [...Array(n).keys()].map((i) => n - i) }); // reverse order
   }
   if (kind === "answer") return "Yep, that counts as sugar, friend [1]. Read labels carefully [2].";
+  if (kind === "general") return /cricket|capital/i.test(prompt) ? "OFF_TOPIC" : "Simmer rice in milk with cardamom; stir in mashed banana for sweetness.";
   if (kind === "judge") return '{"claims": [{"claim": "It counts as sugar", "supported": true}, {"claim": "Labels matter", "supported": false}]}';
   return "?";
 }

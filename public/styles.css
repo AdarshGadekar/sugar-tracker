@@ -442,6 +442,8 @@ dialog .link { display: block; margin: 10px auto 0; }
 .msg-sources { list-style: none; margin: 6px 0 0; padding: 6px 0 0; border-top: 1px dashed var(--line);
   font-size: .72rem; line-height: 1.35; color: var(--muted); }
 .msg-sources li::before { content: "📒 "; }
+.msg-general { margin: 6px 0 0; padding: 6px 0 0; border-top: 1px dashed var(--line); font-size: .72rem; color: var(--muted); }
+.msg-general::before { content: "💡 "; }
 .msg-checks { margin: 6px 0 0; font: .68rem/1.35 ui-monospace, Consolas, monospace; color: var(--muted); }
 .msg-feedback { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 6px; font-size: .72rem; }
 .msg-feedback button { padding: 2px 7px; font-size: .8rem; line-height: 1.3; background: transparent; color: inherit;

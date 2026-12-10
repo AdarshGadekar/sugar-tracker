@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import {
+  smallTalkKind, isOffTopic,
   chunkMarkdown, slug, embedText, hashText, rrf, contextPrecision, precisionAtK, contextRecall,
   reciprocalRank, hitAtK, rougeL, mean, cleanQuestion, cleanHistory, buildAnswerPrompt, parseCitations,
   isDontKnow, parseRewrite, parseRerank, pipelineConfig, PIPELINES, parseFaithfulness, bm25Index, terms, cosineSim, cleanAnswer,
@@ -174,4 +175,18 @@ test("pipelineConfig: k override, wide never below k", () => {
   assert.equal(pipelineConfig("v4", { k: 3 }).wide, 20);
   assert.equal(pipelineConfig("nope").name, "v1");
   assert.equal(pipelineConfig("v1", { k: 99 }).k, 5);
+});
+
+test("smallTalkKind: whole-message greetings, thanks and goodbyes only", () => {
+  for (const q of ["hi", "Hiii", "hello there", "Hey vendor!", "namaste ji 🙏", "good morning", "how are you?"]) assert.equal(smallTalkKind(q), "hello", q);
+  for (const q of ["thanks", "Thank you!", "thx", "ok", "got it 👍"]) assert.equal(smallTalkKind(q), "thanks", q);
+  for (const q of ["bye", "see you", "Good night"]) assert.equal(smallTalkKind(q), "bye", q);
+  for (const q of ["hi, is jaggery sugar?", "how many hearts do I get", "is honey ok", "thanks, what about dates?", "", "hint"]) assert.equal(smallTalkKind(q), null, q);
+});
+
+test("isOffTopic: the model's OFF_TOPIC marker or an empty reply", () => {
+  assert.equal(isOffTopic("OFF_TOPIC"), true);
+  assert.equal(isOffTopic(" off_topic. "), true);
+  assert.equal(isOffTopic(""), true);
+  assert.equal(isOffTopic("Soak the rice for 20 minutes."), false);
 });

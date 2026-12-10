@@ -25,6 +25,8 @@ const EVAL_SECRET = Deno.env.get("RAG_EVAL_SECRET") ?? "";
 const DAILY_LIMIT = Number(Deno.env.get("RAG_DAILY_LIMIT") ?? 20);
 const MIN_SIMILARITY = Number(Deno.env.get("RAG_MIN_SIMILARITY") ?? 0.78);
 const DEFAULT_PIPELINE = Deno.env.get("RAG_PIPELINE") ?? "v1";
+// RAG_GENERAL=off turns off general food answers (recipes etc. not in the guide); on by default.
+const GENERAL = (Deno.env.get("RAG_GENERAL") ?? "on").toLowerCase() !== "off";
 
 const db = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false } });
 // deno-lint-ignore no-explicit-any
@@ -112,6 +114,7 @@ Deno.serve(async (req) => {
     if (isEval) runtime.sampleRate = 0;              // eval traffic never goes to the live judge queue
     const r = await runPipeline({
       question, history, cfg, minSimilarity: MIN_SIMILARITY, deps, runtime,
+      general: isEval && typeof body?.general === "boolean" ? body.general : GENERAL,
       judge: isEval && body?.judge === true, retrieveOnly: isEval && body?.retrieve_only === true,
     });
     const debug = isEval
@@ -129,6 +132,8 @@ Deno.serve(async (req) => {
       refused_by: r.refusedBy ?? null, draft: c.blockedDraft ?? (r.answered ? r.answer : null),
       cited_ids: r.cited.map((x) => x.id), timings_ms: r.timings, tokens, sampled: !!c.sampled,
       checks: {
+        small_talk: c.smallTalk ?? null,
+        general: r.general || null,
         groundedness: c.groundedness ? { coverage: c.groundedness.coverage, sentences: c.groundedness.sentences, cited: c.groundedness.cited, invalid: c.groundedness.invalidCitations } : null,
         relevance: c.relevance ?? null,
         guard: c.guard ?? null,
@@ -142,8 +147,9 @@ Deno.serve(async (req) => {
       trace_id: saved?.id ?? null,                 // the UI sends this back with 👍 / 👎
       answered: r.answered,
       answer: r.answer,
+      general: !!r.general,                        // answered from general food knowledge, not the guide
       // Citation numbers in the answer refer to these passages, so the UI can show [1] → "Hidden sugar · Syrups".
-      passages: (r.answered ? r.finalChunks : r.refusedBy === "guardrail" ? r.cited : []).map(brief),   // a blocked answer quotes r.cited[0] as [1]
+      passages: (r.answered && !r.general ? r.finalChunks : r.refusedBy === "guardrail" ? r.cited : []).map(brief),   // a blocked answer quotes r.cited[0] as [1]
       sources: r.cited.map(brief),
       pipeline: cfg.name,
       checks: {

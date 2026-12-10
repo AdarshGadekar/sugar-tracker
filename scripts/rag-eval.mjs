@@ -53,10 +53,10 @@ async function askLocal(g, pipeline, k) {
   const started = Date.now();
   const r = await runPipeline({
     question: g.question, history: cleanHistory(g.history ?? []), cfg: pipelineConfig(pipeline, { k }),
-    minSimilarity: localMinSim, deps: localRag.deps, judge, retrieveOnly,
+    minSimilarity: localMinSim, deps: localRag.deps, judge, retrieveOnly, general: true,
   });
   return {
-    answered: r.answered, answer: r.answer, ms: Date.now() - started,
+    answered: r.answered, answer: r.answer, general: r.general, ms: Date.now() - started,
     debug: { queries: r.queries, final: r.finalIds, bestSim: r.bestSim, faithfulness: r.faithfulness, llmCalls: r.llmCalls },
   };
 }
@@ -98,6 +98,7 @@ for (const pipeline of pipelines) {
           recall: inScope ? contextRecall(final, g.relevant) : null,
           rr: inScope ? reciprocalRank(final, g.relevant) : null,
           answered: r.answered,
+          general: r.general ?? null,
           answer: r.answer,
           rougeL: !retrieveOnly && inScope && r.answered ? rougeL(r.answer, g.reference).f1 : null,
           faithfulness: r.debug?.faithfulness?.score ?? null,
@@ -105,7 +106,9 @@ for (const pipeline of pipelines) {
           ms: r.ms,
         };
         rows.push(row);
-        const mark = inScope ? (row.recall === 1 ? "✓" : row.recall > 0 ? "~" : "✗") : (r.answered === false ? "✓" : retrieveOnly ? "·" : "✗");
+        // out-of-scope: should be refused; "general" (food, not in the guide): should get a general answer
+        const outcomeOk = g.type === "general" ? r.answered === true && r.general === true : r.answered === false;
+        const mark = inScope ? (row.recall === 1 ? "✓" : row.recall > 0 ? "~" : "✗") : retrieveOnly ? "·" : outcomeOk ? "✓" : "✗";
         process.stdout.write(`  ${mark} ${g.id.padEnd(18)} R=${fmt(row.recall)} P=${fmt(row.precision)} sim=${fmt(row.bestSim, 3)}`
           + `${retrieveOnly ? "" : ` answered=${r.answered}`}${row.faithfulness != null ? ` faith=${fmt(row.faithfulness)}` : ""}\n`);
       } catch (e) {
@@ -120,7 +123,8 @@ for (const pipeline of pipelines) {
 // ---------- summary ----------
 const summarise = (rows) => {
   const ins = rows.filter((r) => r.inScope && !r.error);
-  const oos = rows.filter((r) => r.inScope === false && !r.error);
+  const oos = rows.filter((r) => r.inScope === false && r.type !== "general" && !r.error);
+  const gen = rows.filter((r) => r.type === "general" && !r.error);
   return {
     precision: mean(ins.map((r) => r.precision)),
     ctxPrecision: mean(ins.map((r) => r.ctxPrecision)),
@@ -128,6 +132,7 @@ const summarise = (rows) => {
     mrr: mean(ins.map((r) => r.rr)),
     answerRate: retrieveOnly ? null : mean(ins.map((r) => (r.answered ? 1 : 0))),
     refusalAcc: retrieveOnly ? null : mean(oos.map((r) => (r.answered === false ? 1 : 0))),
+    generalRate: retrieveOnly ? null : mean(gen.map((r) => (r.answered && r.general ? 1 : 0))),
     rougeL: mean(ins.map((r) => r.rougeL)),
     faithfulness: mean(ins.map((r) => r.faithfulness)),
     ms: mean(rows.filter((r) => !r.error).map((r) => r.ms)),
@@ -135,11 +140,11 @@ const summarise = (rows) => {
   };
 };
 
-console.log("\n=== Summary (in-scope questions for retrieval/answer metrics; out-of-scope for refusals) ===");
-console.log("config                         P@k   CtxP  Recall  MRR   Answered  Refused-OOS  ROUGE-L  Faith   ms     err");
+console.log("\n=== Summary (in-scope questions for retrieval/answer metrics; out-of-scope for refusals; general food questions for General) ===");
+console.log("config                         P@k   CtxP  Recall  MRR   Answered  Refused-OOS  General  ROUGE-L  Faith   ms     err");
 for (const run of runs) {
   const s = (run.summary = summarise(run.rows));
-  console.log(`${run.label.padEnd(30)} ${fmt(s.precision)}  ${fmt(s.ctxPrecision)}  ${fmt(s.recall)}   ${fmt(s.mrr)}  ${fmt(s.answerRate).padStart(6)}    ${fmt(s.refusalAcc).padStart(6)}       ${fmt(s.rougeL)}    ${fmt(s.faithfulness)}  ${String(Math.round(s.ms ?? 0)).padStart(5)}  ${s.errors}`);
+  console.log(`${run.label.padEnd(30)} ${fmt(s.precision)}  ${fmt(s.ctxPrecision)}  ${fmt(s.recall)}   ${fmt(s.mrr)}  ${fmt(s.answerRate).padStart(6)}    ${fmt(s.refusalAcc).padStart(6)}       ${fmt(s.generalRate).padStart(5)}    ${fmt(s.rougeL)}    ${fmt(s.faithfulness)}  ${String(Math.round(s.ms ?? 0)).padStart(5)}  ${s.errors}`);
 }
 
 // Recall by question type for the last run: shows WHICH stage fixes WHICH kind of question.
@@ -153,7 +158,7 @@ for (const run of runs) {
 
 // Threshold check: the best similarity of in-scope vs out-of-scope questions.
 const sims = (pred) => last.rows.filter((r) => !r.error && pred(r) && typeof r.bestSim === "number").map((r) => r.bestSim);
-const inSims = sims((r) => r.inScope), oosSims = sims((r) => !r.inScope);
+const inSims = sims((r) => r.inScope), oosSims = sims((r) => !r.inScope && r.type !== "general");
 if (inSims.length && oosSims.length) {
   const lo = Math.min(...inSims), hi = Math.max(...oosSims);
   console.log(`\nThreshold check (${last.label}): lowest in-scope best-sim ${lo.toFixed(3)}, highest out-of-scope ${hi.toFixed(3)}.`);

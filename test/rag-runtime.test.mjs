@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   groundedness, guardApplies, parseRelevantList, pipelineConfig, sentences, stripCitations,
-  CONTEXT_RELEVANCE_SYSTEM, FAITHFULNESS_SYSTEM, ANSWER_SYSTEM,
+  CONTEXT_RELEVANCE_SYSTEM, FAITHFULNESS_SYSTEM, ANSWER_SYSTEM, GENERAL_SYSTEM, DONT_KNOW_REPLIES,
 } from "../supabase/functions/_shared/rag-core.js";
 import { judgeTrace, runPipeline } from "../supabase/functions/_shared/rag-pipeline.js";
 import { flagsOf, goldenCandidates, mergeTraces, needsJudge, percentile, summarize, traceFromResult } from "../scripts/rag-traces.mjs";
@@ -113,6 +113,47 @@ test("runPipeline runtime: faithful high-risk answer passes the guard", async ()
   assert.equal(r.answered, true);
   assert.equal(r.checks.guard.passed, true);
   assert.equal(r.checks.faithfulness.score, 1);
+});
+
+test("runPipeline: small talk gets a friendly reply with no search and no LLM call", async () => {
+  const w = world();
+  let searched = false;
+  const deps = { ...w.deps, embed: async (t) => { searched = true; return vec(t); } };
+  for (const q of ["hi", "Hello!", "hey vendor 👋", "thanks", "Thank you so much!", "bye"]) {
+    const r = await runPipeline({ question: q, cfg, minSimilarity: 0.2, deps, runtime: { sampleRate: 1 } });
+    assert.equal(r.answered, true, q);
+    assert.equal(r.refusedBy, null, q);
+    assert.ok(r.answer.length > 0, q);
+    assert.equal(r.checks.sampled, false, q);
+  }
+  assert.equal(searched, false);
+  assert.deepEqual(w.calls, []);
+});
+
+test("runPipeline general fallback: a food question not in the guide gets a general answer, no citations", async () => {
+  const w = world();
+  const deps = { ...w.deps, complete: async (o) => (o.system === GENERAL_SYSTEM
+    ? (w.calls.push(o.role), { text: "Soak rice, simmer in milk with cardamom, stir in chopped dates at the end.", model: "m", refused: false })
+    : w.deps.complete(o)) };
+  const r = await runPipeline({ question: "kheer recipe", cfg, minSimilarity: 0.99, deps, runtime: { sampleRate: 1 }, general: true });
+  assert.deepEqual(w.calls, ["general"]);
+  assert.equal(r.answered, true);
+  assert.equal(r.general, true);
+  assert.equal(r.refusedBy, null);
+  assert.deepEqual(r.cited, []);
+  assert.equal(r.checks.general, true);
+  assert.equal(r.checks.groundedness, undefined);
+  assert.equal(r.checks.sampled, false);
+});
+
+test("runPipeline general fallback: off-topic still gets the polite refusal", async () => {
+  const w = world();
+  const deps = { ...w.deps, complete: async (o) => (o.system === GENERAL_SYSTEM ? { text: "OFF_TOPIC", model: "m", refused: false } : w.deps.complete(o)) };
+  const r = await runPipeline({ question: "cricket world cup", cfg, minSimilarity: 0.99, deps, runtime: { sampleRate: 1 }, general: true });
+  assert.equal(r.answered, false);
+  assert.equal(r.general, false);
+  assert.equal(r.refusedBy, "off-topic");
+  assert.ok(DONT_KNOW_REPLIES.includes(r.answer));
 });
 
 test("runPipeline runtime: threshold refusal makes no LLM call and is never sampled", async () => {
