@@ -1,6 +1,6 @@
 ﻿import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.4/+esm";
 import {
-  MAX_SUGAR, GIFT, monthGrid, todayISO, sugarCount, isLocked, chancesLeft, canMark, formatDay, currentStreak,
+  MAX_SUGAR, GIFT, monthGrid, todayISO, monthOf, sugarCount, isLocked, chancesLeft, canMark, formatDay, currentStreak,
 } from "./calendar.js";
 import { mountSudoku } from "./sudoku.js";
 import { CLEAN, SLIP, LAST_LIFE, GAME_OVER, TODAY_LINES, FUTURE_LINES, pick } from "./messages.js";
@@ -323,6 +323,14 @@ document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible" && state.user && !state.busy) loadMarks();
 });
 
+/** "2026-12-10" -> "December" */
+const monthLabel = (iso) => new Date(`${monthOf(iso)}-01T00:00:00`).toLocaleDateString(undefined, { month: "long" });
+/** "2026-12-10" -> "1 January" (the day the hearts come back) */
+function nextMonthStart(iso) {
+  const [y, m] = iso.split("-").map(Number);
+  return new Date(y, m, 1).toLocaleDateString(undefined, { day: "numeric", month: "long" });
+}
+
 async function onDayClick(iso) {
   if (state.busy || !canMark(iso, state.marks, todayISO())) return;
 
@@ -331,13 +339,14 @@ async function onDayClick(iso) {
   if (choice !== "yes" && choice !== "no") return;
   const hadSugar = choice === "yes";
 
-  const used = sugarCount(state.marks);
+  const used = sugarCount(state.marks, monthOf(iso));
+  const monthName = monthLabel(iso);
   $("confirm-text").textContent =
     `Mark ${formatDay(iso)} as "${hadSugar ? "Had sugar" : "No sugar"}"? This can't be changed later.`;
   $("confirm-warn").textContent = !hadSugar ? ""
     : used >= MAX_SUGAR
-      ? `This is sugar day #${used + 1} — your tracker will be LOCKED.`
-      : `This uses chance ${used + 1} of ${MAX_SUGAR}.`;
+      ? `This is sugar day #${used + 1} in ${monthName} — your tracker will be LOCKED until the month is over.`
+      : `This uses chance ${used + 1} of ${MAX_SUGAR} for ${monthName}.`;
   if ((await ask($("confirm-dialog"))) !== "confirm") return;
 
   state.busy = true;
@@ -355,10 +364,10 @@ async function onDayClick(iso) {
   chat.refresh(); // pick up any milestone post
 
   if (data.locked) {
-    showFact("Game over — tracker locked", pick(GAME_OVER), "bad");
+    showFact(`Locked until ${nextMonthStart(iso)}`, pick(GAME_OVER), "bad");
   } else if (hadSugar) {
     const left = data.max_sugar - data.sugar_count;
-    showFact(`Sugar day saved · ${left} ${left === 1 ? "life" : "lives"} left`,
+    showFact(`Sugar day saved · ${left} ${left === 1 ? "life" : "lives"} left in ${monthLabel(iso)}`,
       pick(left === 0 ? LAST_LIFE : SLIP), "bad");
   } else {
     const streak = currentStreak(state.marks, todayISO());
@@ -392,7 +401,7 @@ function renderBoard(rows) {
     const nm = Object.assign(document.createElement("span"), { className: "nm", textContent: r.name });
     const sub = Object.assign(document.createElement("span"), {
       className: "sub",
-      textContent: r.locked ? "Game over" : "❤️".repeat(lives) + "🖤".repeat(MAX_SUGAR - lives),
+      textContent: r.locked ? "Out this month" : "❤️".repeat(lives) + "🖤".repeat(MAX_SUGAR - lives),
     });
     who.append(nm, sub);
     if (r.is_me) nm.append(Object.assign(document.createElement("em"), { textContent: " you" }));
@@ -431,7 +440,7 @@ const BALLOON = '<svg viewBox="0 0 60 130" aria-hidden="true">'
 
 let shownLives = null; // lives on screen last render, to pop (or re-inflate) the right balloon
 function renderPlayer(used, locked) {
-  const lives = chancesLeft(state.marks);
+  const lives = chancesLeft(state.marks, monthOf(todayISO()));
   $("player-name").textContent = displayName(state.user);
 
   const hearts = $("hearts");
@@ -448,7 +457,7 @@ function renderPlayer(used, locked) {
     }
     hearts.append(h);
   }
-  hearts.setAttribute("aria-label", `${lives} of ${MAX_SUGAR} lives left`);
+  hearts.setAttribute("aria-label", `${lives} of ${MAX_SUGAR} lives left this month`);
   hearts.classList.toggle("dead", locked);
   $("truck").classList.toggle("is-locked", locked);
   if (locked && shownLives !== null && !hearts.dataset.over) {
@@ -457,10 +466,10 @@ function renderPlayer(used, locked) {
   }
 
   const text = locked
-    ? `Game over — ${used} sugar days`
+    ? `Locked until ${nextMonthStart(todayISO())} — ${used} sugar days this month`
     : lives === 0
-      ? "Last chance used — no more sugar!"
-      : `${lives} of ${MAX_SUGAR} lives left`;
+      ? "Last chance this month used — no more sugar!"
+      : `${lives} of ${MAX_SUGAR} lives left this month`;
   if ($("chances").textContent !== text) {
     $("chances").textContent = text;
     replay($("chances"), "swap");
@@ -481,8 +490,8 @@ function renderPlayer(used, locked) {
  */
 function render(opts = {}) {
   const today = todayISO();
-  const locked = isLocked(state.marks);
-  const used = sugarCount(state.marks);
+  const locked = isLocked(state.marks, monthOf(today));
+  const used = sugarCount(state.marks, monthOf(today));
 
   renderPlayer(used, locked);
   const banner = $("locked-banner");
@@ -533,7 +542,7 @@ function render(opts = {}) {
           b.disabled = !canMark(iso, state.marks, today);
           b.title = iso in state.marks
             ? (state.marks[iso] === GIFT ? "Had sugar — forgiven (Diwali gift 🎁)" : state.marks[iso] ? "Had sugar" : "No sugar")
-            : locked ? "Locked" : "Click to mark";
+            : isLocked(state.marks, monthOf(iso)) ? "Locked — no hearts left that month" : "Click to mark";
           b.addEventListener("click", () => onDayClick(iso));
         }
         td.append(b);

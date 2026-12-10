@@ -6,11 +6,11 @@ Desserted is a small game for quitting sugar with friends. Every player marks ea
 
 ## Lives, hearts and getting locked
 
-Every player has 3 lives, shown as hearts. Each sugar day costs one heart. You can have up to 3 sugar days. Recording a 4th sugar day ends the game: your tracker locks and becomes read-only. A locked player can still sign in and look at their calendar, but cannot mark any more days. Only an admin can unlock a tracker.
+Every player gets 3 lives each calendar month, shown as hearts. Each sugar day costs one heart from the month it happened in. You can have up to 3 sugar days a month. Recording a 4th sugar day in a month locks your tracker for the rest of that month: you can still sign in and look at your calendar, but you can't mark more days in that month. On the 1st of the next month you get 3 fresh hearts and can mark days again. Sugar days from earlier months don't count against the new month.
 
 ## Which days you can mark
 
-You can only mark days that are over: yesterday and earlier. Today cannot be marked yet, because the day isn't finished and a late-night dessert would still count. Future days cannot be marked either. Each day can be marked once, and a mark is final after you confirm it, so it can't be changed later. This keeps the 3-lives rule fair.
+You can only mark days that are over: yesterday and earlier. Today cannot be marked yet, because the day isn't finished and a late-night dessert would still count. Future days cannot be marked either. Each day can be marked once, and a mark is final after you confirm it, so it can't be changed later. This keeps the 3-lives-a-month rule fair.
 
 ## What counts as a sugar day
 
@@ -22,7 +22,7 @@ Your streak is the number of no-sugar days in a row, counting back from yesterda
 
 ## Leaderboard
 
-The leaderboard shows every player with their hearts left, their current streak (🔥) and their total number of no-sugar days (✅). A player whose tracker is locked shows "Game over". You can tap a player on the leaderboard to start a private chat with them.
+The leaderboard shows every player with their hearts left this month, their current streak (🔥) and their total number of no-sugar days (✅). A player who used up this month's hearts shows "Out this month" until the 1st. You can tap a player on the leaderboard to start a private chat with them.
 
 ## Chat
 

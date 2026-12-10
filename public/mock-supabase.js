@@ -347,7 +347,8 @@ export function createMockClient() {
       .filter((u) => Date.now() >= u.confirmAt)
       .map((u) => {
         const marks = db.marks[u.id] || {};
-        const sugar = Object.values(marks).filter((v) => v === true).length;
+        // Hearts are per calendar month: count this month's sugar days only (same as the SQL).
+        const sugar = Object.entries(marks).filter(([d, v]) => v === true && d.slice(0, 7) === today.slice(0, 7)).length;
         return {
           name: u.name || "Player",
           sugar_days: sugar,
@@ -385,22 +386,24 @@ export function createMockClient() {
     const uid = currentId();
     if (!uid) return { data: null, error: err("28000", "Not signed in") };
     const mine = (db.marks[uid] ||= {});
-    let count = Object.values(mine).filter((v) => v === true).length;
-    if (count > MAX_SUGAR) return { data: null, error: err("P0001", `Your tracker is locked: you used all ${MAX_SUGAR} chances.`) };
+    // Hearts are per calendar month: only sugar days in the month of p_day count, and only that month locks.
+    const month = String(p_day).slice(0, 7);
+    let count = Object.entries(mine).filter(([d, v]) => v === true && d.slice(0, 7) === month).length;
+    if (count > MAX_SUGAR) return { data: null, error: err("P0001", `That month is locked: you used all ${MAX_SUGAR} chances. Fresh hearts on the 1st.`) };
     if (p_day >= iso(new Date())) return { data: null, error: err("P0001", "You can only mark a day once it's over.") };
     if (p_day in mine) return { data: null, error: err("P0001", "That day is already marked.") };
     mine[p_day] = p_had_sugar;
     if (p_had_sugar) count++;
     save(db);
 
-    // milestone posts (same rules as supabase/chat.sql)
+    // milestone posts (same rules as supabase/monthly-lives.sql)
     const name = nameOf(uid);
     if (p_had_sugar) {
       const left = Math.max(0, MAX_SUGAR - count);
       postMessage({ user_id: uid, name, kind: "system", body: count > MAX_SUGAR
-        ? `☠️ ${name} is out of lives — game over. Thanks for playing honestly!`
-        : left === 0 ? `⚠️ ${name} just used their last life. Cheer them on — no more sugar!`
-        : `💔 ${name} lost a life (${left} left). Send some support!` });
+        ? `☠️ ${name} is out of lives for this month — locked till the 1st. Thanks for playing honestly!`
+        : left === 0 ? `⚠️ ${name} just used their last life this month. Cheer them on — no more sugar!`
+        : `💔 ${name} lost a life (${left} left this month). Send some support!` });
     } else if (p_day === daysAgo(1)) {
       let run = 0;
       for (let i = 1; mine[daysAgo(i)] === false; i++) run++;

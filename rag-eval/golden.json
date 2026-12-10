@@ -4,7 +4,7 @@
     "type": "app",
     "question": "How many sugar days can I have before I'm out?",
     "relevant": ["app-guide:lives-hearts-and-getting-locked"],
-    "reference": "You have 3 lives. Each sugar day costs a heart, so you can have up to 3 sugar days. A 4th sugar day locks your tracker and it becomes read-only."
+    "reference": "You have 3 lives each month. Each sugar day costs a heart, so you can have up to 3 sugar days a month. A 4th sugar day in a month locks your tracker until the 1st of the next month."
   },
   {
     "id": "mark-today",
@@ -25,7 +25,7 @@
     "type": "app",
     "question": "What happens when my tracker gets locked?",
     "relevant": ["app-guide:lives-hearts-and-getting-locked"],
-    "reference": "After a 4th sugar day the tracker locks and becomes read-only. You can still sign in and see your calendar but can't mark days. Only an admin can unlock it."
+    "reference": "After a 4th sugar day in a month the tracker locks for the rest of that month. You can still sign in and see your calendar but can't mark days in that month. You get 3 fresh hearts on the 1st."
   },
   {
     "id": "streak-zero",
@@ -173,7 +173,7 @@
     ],
     "question": "what if I lose all of them and then eat sugar again?",
     "relevant": ["app-guide:lives-hearts-and-getting-locked"],
-    "reference": "A 4th sugar day locks your tracker and makes it read-only. Only an admin can unlock it."
+    "reference": "A 4th sugar day in a month locks your tracker until the 1st of the next month, when you get 3 fresh hearts."
   },
   {
     "id": "vague-sleepy",

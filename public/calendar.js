@@ -28,21 +28,29 @@ export function monthGrid(year, month) {
 /** Mark values: true = sugar, false = no sugar, "gift" = sugar day that was forgiven (costs no heart). */
 export const GIFT = "gift";
 
-export function sugarCount(marks) {
-  return Object.values(marks).filter((v) => v === true).length;
+// Lives are per calendar month: 3 hearts each month, fresh on the 1st. A 4th sugar day in a month
+// locks the tracker for the rest of that month. `month` is "YYYY-MM" (see monthOf).
+
+/** "2026-12-10" -> "2026-12" */
+export const monthOf = (iso) => iso.slice(0, 7);
+
+/** Sugar days (not forgiven) in the given month. */
+export function sugarCount(marks, month) {
+  return Object.entries(marks).filter(([iso, v]) => v === true && monthOf(iso) === month).length;
 }
 
-export function isLocked(marks) {
-  return sugarCount(marks) > MAX_SUGAR;
+/** Is that month locked (more than MAX_SUGAR sugar days in it)? */
+export function isLocked(marks, month) {
+  return sugarCount(marks, month) > MAX_SUGAR;
 }
 
-export function chancesLeft(marks) {
-  return Math.max(0, MAX_SUGAR - sugarCount(marks));
+export function chancesLeft(marks, month) {
+  return Math.max(0, MAX_SUGAR - sugarCount(marks, month));
 }
 
-/** Can this day be marked? Only past days (today isn't over yet), not already marked, account not locked. */
+/** Can this day be marked? Only past days (today isn't over yet), not already marked, its month not locked. */
 export function canMark(iso, marks, today) {
-  return iso < today && !(iso in marks) && !isLocked(marks);
+  return iso < today && !(iso in marks) && !isLocked(marks, monthOf(iso));
 }
 
 /**

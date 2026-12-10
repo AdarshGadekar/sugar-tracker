@@ -33,7 +33,7 @@ export const LAST_LIFE = [
 ];
 
 export const GAME_OVER = [
-  { icon: "💔", text: "Game over this round. You still tracked every day honestly — that's a real win." },
+  { icon: "💔", text: "Out of hearts for this month. You still tracked every day honestly — 3 fresh hearts on the 1st." },
 ];
 
 // Speech-bubble lines when someone pokes today's square (not markable until the day is over).
