@@ -249,3 +249,21 @@ test("traceFromResult: tokens summed, blocked draft kept", () => {
   assert.deepEqual(t.tokens, { input: 15, output: 3 });
   assert.equal(t.sampled, true);
 });
+
+test("summarize: greetings are counted but kept out of quality numbers; cited rank shows how deep answers cite", () => {
+  const base = { pipeline: "v1", provider: "openai", model: "m", timings: { total: 1000 } };
+  const s = summarize([
+    { ...base, id: "a", at: "1", question: "hi", answered: true, best_sim: -1, checks: { small_talk: "hello" }, timings: { total: 1 } },
+    { ...base, id: "b", at: "2", question: "q1", answered: true, best_sim: 0.9, chunk_ids: ["x", "y", "z"], cited_ids: ["x"], checks: {} },
+    { ...base, id: "c", at: "3", question: "q2", answered: true, best_sim: 0.8, chunk_ids: ["x", "y", "z"], cited_ids: ["x", "z"], checks: {} },
+    { ...base, id: "d", at: "4", question: "kheer", answered: true, best_sim: 0.82, chunk_ids: ["x"], cited_ids: [], checks: { general: true } },
+  ]);
+  assert.equal(s.questions, 3);
+  assert.equal(s.smallTalk, 1);
+  assert.equal(s.general, 1);
+  close(s.bestSim, (0.9 + 0.8 + 0.82) / 3);
+  assert.equal(s.p50Ms, 1000);                       // the 1 ms greeting doesn't pull latency down
+  assert.deepEqual(s.citedRank.counts, { 1: 1, 3: 1 });
+  assert.equal(s.citedRank.max, 3);
+  assert.equal(s.citedRank.k, 3);
+});

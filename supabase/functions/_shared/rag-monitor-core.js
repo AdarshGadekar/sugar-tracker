@@ -42,24 +42,47 @@ export function flagsOf(t, th = THRESHOLDS) {
 /** A question the guide couldn't answer: refused for lack of content, or answered from general knowledge. */
 export const isGap = (t) => ["threshold", "model-dont-know"].includes(t.refused_by) || !!t.checks?.general;
 
+/** Greetings / thanks / bye: answered from a canned list with no search, so they're kept out of quality numbers. */
+export const isSmallTalk = (t) => !!(t.checks?.small_talk || t.checks?.smallTalk);
+
+/**
+ * Where in the top-k list the answer's citations point (1 = the best-ranked passage). If answers keep citing
+ * the last passages, k is too small; if they only ever cite #1–#2, k could shrink. null if nothing was cited.
+ */
+export function deepestCitedRank(t) {
+  const ids = t.chunk_ids ?? [];
+  const ranks = (t.cited_ids ?? []).map((id) => ids.indexOf(id) + 1).filter((r) => r > 0);
+  return ranks.length ? Math.max(...ranks) : null;
+}
+
 /** Needs the background judge: sampled or 👎, has a draft answer, not judged yet. */
 export const needsJudge = (t) => !t.judged && !!t.draft && (t.sampled || t.feedback?.value === -1);
 
-export function summarize(traces, th = THRESHOLDS) {
+export function summarize(allTraces, th = THRESHOLDS) {
+  // Quality numbers are over real questions; small talk is only counted.
+  const smallTalk = allTraces.filter(isSmallTalk).length;
+  const traces = allTraces.filter((t) => !isSmallTalk(t));
   const n = traces.length;
   const answered = traces.filter((t) => t.answered);
   const refusals = {};
   for (const t of traces) if (!t.answered && t.refused_by) refusals[t.refused_by] = (refusals[t.refused_by] ?? 0) + 1;
+  const citedRanks = answered.filter((t) => !t.checks?.general).map(deepestCitedRank).filter((r) => r !== null);
+  const rankCounts = {};
+  for (const r of citedRanks) rankCounts[r] = (rankCounts[r] ?? 0) + 1;
   const rated = traces.filter((t) => t.feedback);
   const down = rated.filter((t) => t.feedback.value === -1).length;
   const faithVals = traces.map(faithOf).filter((x) => x !== null);
   const s = {
     questions: n,
+    smallTalk,
     answered: answered.length,
+    general: answered.filter((t) => t.checks?.general).length,
     answerRate: n ? answered.length / n : null,
     refusals,
     refusalRate: n ? (n - answered.length) / n : null,
-    bestSim: avg(traces.map((t) => t.best_sim)),
+    bestSim: avg(traces.map((t) => t.best_sim).filter((x) => typeof x === "number" && x >= 0)),   // -1 = no search ran
+    citedRank: { p50: percentile(citedRanks, 50), p95: percentile(citedRanks, 95), max: citedRanks.length ? Math.max(...citedRanks) : null,
+      n: citedRanks.length, k: Math.max(0, ...traces.map((t) => t.chunk_ids?.length ?? 0)), counts: rankCounts },
     groundedness: avg(answered.map((t) => t.checks?.groundedness?.coverage)),
     relevance: avg(answered.map((t) => t.checks?.relevance)),
     faithfulness: avg(faithVals),

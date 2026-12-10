@@ -113,8 +113,8 @@ const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.crea
 const tone = (v, good, bad, higherIsBetter = true) => v == null ? "" : (higherIsBetter ? (v >= good ? "good" : v < bad ? "bad" : "warn") : (v <= good ? "good" : v > bad ? "bad" : "warn"));
 const openRows = new Set();
 
-function tile(label, value, when, cls = "", sub = "") {
-  return el("div", { className: "tile" }, el("span", { className: "muted small", textContent: label }),
+function tile(label, value, when, cls = "", sub = "", tip = "") {
+  return el("div", { className: "tile", title: tip }, el("span", { className: "muted small", textContent: label }),
     el("b", { className: cls, textContent: value }), sub ? el("div", { className: "muted small", textContent: sub }) : null,
     el("span", { className: "when", textContent: when }));
 }
@@ -152,17 +152,31 @@ async function load() {
 
   const refusals = Object.entries(s.refusals).map(([k, v]) => `${k} ${v}`).join(", ");
   $("tiles").replaceChildren(
-    tile("Questions", s.questions, "every request"),
-    tile("Answered", pct(s.answerRate), "every request", "", refusals ? `refused: ${refusals}` : ""),
-    tile("Avg best match (cosine)", f2(s.bestSim), "every request · free"),
-    tile("Groundedness (cited sentences)", pct(s.groundedness), "every request · free", tone(s.groundedness, 0.9, 0.8)),
-    tile("Answer relevance", f2(s.relevance), "every request · 1 embedding", tone(s.relevance, 0.45, 0.3)),
-    tile("Guardrail", `${s.guardRuns} run · ${s.guardBlocks} blocked`, "inline · high-risk only"),
-    tile("Faithfulness", f2(s.faithfulness), "guardrail + sampled judge", tone(s.faithfulness, 0.9, 0.85), `${s.faithfulnessN} scored`),
-    tile("Context precision (judged)", f2(s.contextPrecision), "sampled judge", tone(s.contextPrecision, 0.8, 0.6), `${s.judged} judged · ${s.pendingJudge} pending`),
-    tile("Feedback", `👍 ${s.up} · 👎 ${s.down}`, "player", tone(s.downRate, 0.1, 0.2, false)),
-    tile("Latency p50 / p95", `${secs(s.p50Ms)} / ${secs(s.p95Ms)}`, "every request", tone(s.p95Ms, 6000, 8000, false)),
-    tile("Tokens", `${s.tokens.input.toLocaleString()} in`, "every request", "", `${s.tokens.output.toLocaleString()} out`),
+    tile("Questions", s.questions, "every request", "", s.smallTalk ? `+ ${s.smallTalk} greetings (not counted)` : "",
+      "Real questions in this window. Greetings, thanks and bye get a canned reply with no search, so they're left out of every number below."),
+    tile("Answered", pct(s.answerRate), "every request", "", [s.general ? `${s.general} general food answers` : "", refusals ? `refused: ${refusals}` : ""].filter(Boolean).join(" · "),
+      "Share of questions that got an answer. threshold = best match below the minimum similarity; model-dont-know = passages found but the model said it couldn't answer; off-topic = not in the guide and not about food; guardrail = blocked as unfaithful."),
+    tile("Avg best match (cosine)", f2(s.bestSim), "every request · free", "", "",
+      "Cosine similarity between the question's embedding (gte-small) and its closest guide passage, averaged. Below the minimum similarity the guide isn't used."),
+    tile("Cited passage rank", s.citedRank.n ? `#${s.citedRank.p50} · p95 #${s.citedRank.p95}` : "–", "every answer · free", "",
+      s.citedRank.n ? `of top ${s.citedRank.k} · ${Object.entries(s.citedRank.counts).map(([r, c]) => `#${r}×${c}`).join(" ")}` : "",
+      "For each answer, the deepest passage it cites (1 = the best-ranked of the k passages sent to the model). The top-k signal you can measure live: if answers often cite the last passage, raise k; if they only cite #1–#2, k can shrink. Context recall itself needs the right answer, so it only runs in the eval (npm run rag:eval -- --retrieve-only --k 1,3,5,8)."),
+    tile("Groundedness (cited sentences)", pct(s.groundedness), "every request · free", tone(s.groundedness, 0.9, 0.8), "",
+      "Share of factual sentences (4+ words) in an answer that carry a [n] citation to a real passage, averaged over guide answers. Checks that citations exist, not that they're right."),
+    tile("Answer relevance", f2(s.relevance), "every request · 1 embedding", tone(s.relevance, 0.45, 0.3), "",
+      "Cosine similarity between the question and the answer (gte-small embeddings, citations stripped). Low = the answer drifted off the question."),
+    tile("Guardrail", `${s.guardRuns} run · ${s.guardBlocks} blocked`, "inline · high-risk only", "", "",
+      "When an answer cites a high-risk source (health-basics), an LLM judge checks faithfulness before the player sees it; below the minimum it's replaced by a direct quote."),
+    tile("Faithfulness", f2(s.faithfulness), "guardrail + sampled judge", tone(s.faithfulness, 0.9, 0.85), `${s.faithfulnessN} scored`,
+      "An LLM judge splits the answer into claims and checks each against the passages: supported claims ÷ all claims. Scored inline by the guardrail, or later by the background judge on sampled / 👎 answers."),
+    tile("Context precision (judged)", f2(s.contextPrecision), "sampled judge", tone(s.contextPrecision, 0.8, 0.6), `${s.judged} judged · ${s.pendingJudge} pending`,
+      "The background judge marks which of the k retrieved passages actually help; rank-aware precision rewards useful passages near the top. Only for sampled (RAG_SAMPLE_RATE) or 👎 answers, and only after rag-monitor runs."),
+    tile("Feedback", `👍 ${s.up} · 👎 ${s.down}`, "player", tone(s.downRate, 0.1, 0.2, false), "",
+      "Taps on the 👍 / 👎 under each vendor answer."),
+    tile("Latency p50 / p95", `${secs(s.p50Ms)} / ${secs(s.p95Ms)}`, "every request", tone(s.p95Ms, 6000, 8000, false), "",
+      "Server time per question from receiving it to the reply (search + LLM + checks). p50 = typical, p95 = the slowest 5%."),
+    tile("Tokens", `${s.tokens.input.toLocaleString()} in`, "every request", "", `${s.tokens.output.toLocaleString()} out`,
+      "LLM tokens summed over all calls (answer, general fallback, guardrail). Embeddings are free (built into Supabase)."),
   );
 
   table("versions", ["Version", "Questions", "Answered", "Groundedness", "Relevance", "Faithfulness", "p95"],

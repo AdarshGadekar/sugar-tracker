@@ -57,4 +57,4 @@ export function traceFromResult(res, { id, question, history = [], provider, mod
 }
 
 // The monitoring maths is shared with the rag-dashboard Edge Function.
-export { faithOf, flagsOf, goldenCandidates, isGap, needsJudge, percentile, summarize, THRESHOLDS } from "../supabase/functions/_shared/rag-monitor-core.js";
+export { deepestCitedRank, faithOf, flagsOf, goldenCandidates, isGap, isSmallTalk, needsJudge, percentile, summarize, THRESHOLDS } from "../supabase/functions/_shared/rag-monitor-core.js";
