@@ -190,3 +190,10 @@ test("isOffTopic: the model's OFF_TOPIC marker or an empty reply", () => {
   assert.equal(isOffTopic(""), true);
   assert.equal(isOffTopic("Soak the rice for 20 minutes."), false);
 });
+
+test("isDontKnow / cleanAnswer: a refusal behind a playful hook is still a refusal (seen with the jovial prompt)", () => {
+  assert.ok(isDontKnow("Ooh, biryani time! 🍛 I don't know that one."));
+  assert.equal(cleanAnswer("Ooh, biryani time! 🍛 I don't know that one."), "Ooh, biryani time! 🍛 I don't know that one.");
+  assert.ok(!isDontKnow("Busted! 🍯 Honey counts [1]. I don't know that one."));
+  assert.equal(cleanAnswer("Busted! 🍯 Honey counts [1]. I don't know that one."), "Busted! 🍯 Honey counts [1].");
+});

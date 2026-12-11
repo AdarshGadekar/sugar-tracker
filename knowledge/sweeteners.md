@@ -14,7 +14,7 @@ Fruit juice is a free sugar even when it is 100% juice with no sugar added. Juic
 
 ## Whole fruit and dried fruit
 
-Whole fresh fruit is not a free sugar: the sugar comes packed with fibre and water, which slows eating and digestion. Dried fruit and dates are whole fruit too, but the sugar is very concentrated and it is easy to eat a lot. Date syrup and date paste used as a sweetener count as free sugars.
+Whole fresh fruit is not a free sugar: the sugar comes packed with fibre and water, which slows eating and digestion. Whole dates and dried fruit are whole fruit too, so they are not free sugars and don't count as a sugar day, but the sugar is very concentrated and it is easy to eat a lot. Date syrup and date paste used as a sweetener do count as free sugars.
 
 ## Artificial and non-sugar sweeteners
 
